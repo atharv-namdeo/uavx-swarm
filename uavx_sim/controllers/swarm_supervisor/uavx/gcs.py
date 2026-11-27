@@ -939,6 +939,8 @@ class SearchStation(GroundStation):
                 self.lane_of[v] = self.lane_of.pop(u)
                 self.log(f"GCS: UAV{u} home for a battery swap -> standby UAV{v} takes strips "
                          f"{self.lane_of[v][0]}-{self.lane_of[v][1]}")
+        if C.RELIEF_AHEAD and spares:
+            self._relieve_ahead(alive, spares, now)
         shadow = self.__dict__.setdefault("shadow_of", {})     # standby -> silent searcher it covers
         for v, u in list(shadow.items()):
             k, kv = self.known.get(u), self.known.get(v)
@@ -1006,6 +1008,46 @@ class SearchStation(GroundStation):
                 self.lane_of[w], self.lane_of[uid] = (a, mid), (mid + 1, b)
                 self.log(f"GCS: UAV{uid} back -> takes strips {mid + 1}-{b} from UAV{w}")
         return self.n_lanes
+
+    def _relieve_ahead(self, alive, spares, now):
+        """RELIEF_AHEAD (make-before-break battery swaps): the GCS predicts, from each
+        searcher's last heard battery and position, when it must turn for home, and
+        launches the standby early enough to reach that searcher's strips as it leaves.
+        Without this the standby took over only once the searcher was back on the pad,
+        so every swap left its strips unwatched for the searcher's trip home plus the
+        standby's trip out (far strips: ~3-4 min). The relieved searcher no longer owns
+        strips, so the GCS sends it home the next time it hears it; out of contact it
+        turns for home on its own battery rule, as it would have anyway."""
+        if any(p["delivered"] is None and p["prio"] > 1 and pid not in self.detections
+               for pid, p in self.pois.items()):
+            return                                # a waiting priority region needs the standby
+        xmin, xmax, _, _ = C.SEARCH_AREA
+        w = (xmax - xmin) / max(1, self.n_lanes)
+        drain = max(C.DRAIN_CRUISE, C.DRAIN_HOVER)
+        v = spares[0]
+        pv = A.pad_position(v)
+        due = []
+        for u, (a, b) in self.lane_of.items():
+            k = self.known.get(u)
+            if k is None or u not in alive or k["status"] != A.ACTIVE:
+                continue
+            if u in getattr(self, "shadow_of", {}).values():
+                continue
+            cx = xmin + w * (a + b + 1) / 2.0
+            bat = k["battery"] - drain * (now - k["last_seen"])          # predicted now
+            t_left = (bat - A.energy_to_home_from(u, cx, 0.0, C.BASE_ALT) - C.RTH_MARGIN) / drain
+            lead = math.hypot(cx - pv[0], pv[1]) / C.CRUISE_SPEED + C.BASE_ALT / C.CLIMB_SPEED + C.RELIEF_LEAD_S
+            if t_left <= lead:
+                due.append((t_left, u))
+        if not due:
+            return
+        _, u = min(due)
+        spares.remove(v)
+        a, b = self.lane_of.pop(u)
+        self.lane_of[v] = (a, b)
+        self.relieved_ahead = getattr(self, "relieved_ahead", 0) + 1
+        self.log(f"GCS: UAV{u} due home in ~{max(0.0, _):.0f}s -> standby UAV{v} launched ahead to take "
+                 f"strips {a}-{b}")
 
     def _shadow_evidence(self, now):
         """A bounded shadow that swept its owner's strips for SHADOW_PROOF_S without ever

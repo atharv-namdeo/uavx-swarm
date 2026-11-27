@@ -96,6 +96,16 @@ def run(args):
         end = max(f["t"] + f["duration"] for f in bl)
         live = [u.id for u in survivors]
         heard_after = all(sim.gcs.known.get(u, {}).get("last_seen", -1) > end for u in live)
+    # silent (hard) failure -> its strips swept again by another UAV (shadow) / formally reassigned
+    resweep, reassign = [], []
+    for f in sim.faults:
+        if f["type"] != "uav_failure" or not f.get("hard"):
+            continue
+        u, t0 = f["uav"], f["t"]
+        sh = [t for t, m in sim.events if t >= t0 and f"UAV{u} silent" in m and "also sweeps" in m]
+        pl = [t for t, m in sim.events if t >= t0 and f"UAV{u} presumed lost" in m]
+        reassign.append(round(pl[0] - t0, 1) if pl else None)
+        resweep.append(round(min(sh + pl) - t0, 1) if (sh or pl) else None)
     rec = {
         "category": name, "seed": seed, "end": r["end_reason"], "sim_time_s": r["sim_time_s"],
         "targets": len(targets), "reported": len(reported),
@@ -110,7 +120,7 @@ def run(args):
         "geofence_violations": sf["geofence_violations"], "battery_depletions": sf["battery_depletions"],
         "min_airborne_battery_pct": sf["min_airborne_battery_pct"],
         "priority_regions": len(hp), "priority_response_s": hp_resp,
-        "failed_uavs": failed, **presumed, "heard_after_blackout": heard_after,
+        "failed_uavs": failed, **presumed, "hard_fail_resweep_s": resweep, "hard_fail_reassign_s": reassign, "heard_after_blackout": heard_after,
         "apron_grants": len(sim.apron_grants),
         "gossip_handovers": len(getattr(sim, "gossip_log", [])),
         "delivered_by_carrier": sum(1 for p, g in sim.gcs.detections.items() if p in sim.search
@@ -131,15 +141,17 @@ def _mean(v):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=5)
+    ap.add_argument("--seed0", type=int, default=0, help="first seed (keep 0-9 for tuning, others unseen)")
     ap.add_argument("--only", default="")
+    ap.add_argument("--tag", default="", help="suffix for the results files (variants side by side)")
     a = ap.parse_args()
     only = set(filter(None, a.only.split(",")))
     cats = [c for c in CATEGORIES if not only or c[0] in only]
-    jobs = [(n, sc, seed) for n, _, sc in cats for seed in range(a.seeds)]
+    jobs = [(n, sc, seed) for n, _, sc in cats for seed in range(a.seed0, a.seed0 + a.seeds)]
     with mp.Pool(int(os.environ.get("UAVX_JOBS", max(1, os.cpu_count() - 1)))) as pool:
         out = pool.map(run, jobs)
     os.makedirs(os.path.join(ROOT, "results"), exist_ok=True)
-    tag = f"_r{int(C.COMM_RANGE)}" if C.COMM_RANGE != 50.0 else ""
+    tag = (f"_r{int(C.COMM_RANGE)}" if C.COMM_RANGE != 50.0 else "") + (f"_{a.tag}" if a.tag else "")
     with open(os.path.join(ROOT, "results", f"org_categories{tag}.json"), "w") as f:
         json.dump({"config": {"R_COMM": C.COMM_RANGE, "R_SAFE": C.R_SAFE, "N": C.NUM_UAVS,
                               "T_MAX_BATTERY_min": round(100.0 / C.DRAIN_CRUISE / 60.0, 1),

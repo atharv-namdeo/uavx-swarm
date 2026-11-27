@@ -1044,7 +1044,7 @@ class SearchStation(GroundStation):
             if t_left <= lead:
                 due.append((t_left, u))
         rot = not due
-        if not due and C.RELIEF_ROTATE and now - getattr(self, "_last_relief", -1e9) >= C.ROT_GAP_S:
+        if not due and C.RELIEF_ROTATE and len(spares) > C.ROT_KEEP and now - getattr(self, "_last_relief", -1e9) >= C.ROT_GAP_S:
             # rotation: relieve the lowest-battery searcher whenever the standby is on its pad,
             # so battery swaps are spread over time instead of the whole fleet at once
             for u, (a, b) in self.lane_of.items():

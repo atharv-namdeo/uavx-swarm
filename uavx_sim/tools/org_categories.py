@@ -102,7 +102,8 @@ def run(args):
         if f["type"] != "uav_failure" or not f.get("hard"):
             continue
         u, t0 = f["uav"], f["t"]
-        sh = [t for t, m in sim.events if t >= t0 and f"UAV{u} silent" in m and "also sweeps" in m]
+        sh = [t for t, m in sim.events if t >= t0 and m.startswith(f"GCS: UAV{u} ")
+              and ("also sweeps" in m or "launched ahead" in m)]
         pl = [t for t, m in sim.events if t >= t0 and f"UAV{u} presumed lost" in m]
         reassign.append(round(pl[0] - t0, 1) if pl else None)
         resweep.append(round(min(sh + pl) - t0, 1) if (sh or pl) else None)

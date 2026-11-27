@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+worlds/.*.wbproj
+results_stage2/
+uavx_runs/
+*.mp4

@@ -1,0 +1,16 @@
+# trtexec --onnx=<fp32 onnx> --saveEngine=yolov8n_fp32.engine  (TensorRT 11.4, 25 W)
+[11/26/2026-19:24:01] [I] Throughput: 127.112 qps
+[11/26/2026-19:24:01] [I] Latency: min = 7.67572 ms, max = 8.81476 ms, mean = 7.8659 ms, median = 7.69434 ms, percentile(90%) = 8.64073 ms, percentile(95%) = 8.64713 ms, percentile(99%) = 8.74622 ms
+[11/26/2026-19:24:01] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/26/2026-19:24:01] [I] GPU Compute Time: min = 7.67572 ms, max = 8.81476 ms, mean = 7.8659 ms, median = 7.69434 ms, percentile(90%) = 8.64073 ms, percentile(95%) = 8.64713 ms, percentile(99%) = 8.74622 ms
+[11/26/2026-19:24:01] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/26/2026-19:24:01] [I] Total GPU Compute Time: 3.02051 s
+
+# trtexec --onnx=<fp16 onnx> --saveEngine=yolov8n_fp16.engine  (TensorRT 11.4, 25 W)
+[11/26/2026-19:28:04] [I] Throughput: 236.021 qps
+[11/26/2026-19:28:04] [I] Latency: min = 4.1687 ms, max = 4.6474 ms, mean = 4.2358 ms, median = 4.18173 ms, percentile(90%) = 4.54095 ms, percentile(95%) = 4.54437 ms, percentile(99%) = 4.55038 ms
+[11/26/2026-19:28:04] [I] H2D Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/26/2026-19:28:04] [I] GPU Compute Time: min = 4.1687 ms, max = 4.6474 ms, mean = 4.2358 ms, median = 4.18173 ms, percentile(90%) = 4.54095 ms, percentile(95%) = 4.54437 ms, percentile(99%) = 4.55038 ms
+[11/26/2026-19:28:04] [I] D2H Latency: min = 0 ms, max = 0 ms, mean = 0 ms, median = 0 ms, percentile(90%) = 0 ms, percentile(95%) = 0 ms, percentile(99%) = 0 ms
+[11/26/2026-19:28:04] [I] Total GPU Compute Time: 3.00742 s
+

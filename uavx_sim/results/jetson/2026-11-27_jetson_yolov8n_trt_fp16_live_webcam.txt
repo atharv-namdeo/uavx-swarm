@@ -1,0 +1,8 @@
+# Jetson Orin Nano Super, 25 W. YOLOv8n TensorRT FP16 server (~/jetson_cam/infer_server.py), laptop webcam client over USB (cam_client.py), 640x480 JPEG q80
+Warning: Ignoring XDG_SESSION_TYPE=wayland on Gnome. Use QT_QPA_PLATFORM=wayland to run on Wayland anyway.
+backend=tensorrt-gpu frames=1777 fps=21.3
+round trip ms: mean 39.4  p50 40.2  p95 42.7
+jetson infer ms: mean 16.7  p50 17.9  p95 18.1
+detections (frames): {'chair': 1284, 'bed': 1015, 'person': 1005, 'couch': 563, 'cup': 44, 'tv': 12, 'dining_table': 10, 'remote': 6, 'bowl': 3, 'cat': 2, 'sink': 1}
+
+[exited with code 0]

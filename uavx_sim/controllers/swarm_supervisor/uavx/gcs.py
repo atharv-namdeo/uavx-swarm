@@ -165,7 +165,8 @@ class GroundStation:
         if task is not None and self.slot_cmd_seq.get(uid, (None, None))[0] != task:
             self.slot_cmd_seq[uid] = (task, seq)
         return {"seq": seq, "t_sent": now, "expiry": now + C.COMMAND_EXPIRY, "task": task,
-                "delivered": self.delivered_ids(), "drain": uid in self.drain}
+                "delivered": self.delivered_ids(), "drain": uid in self.drain,
+                "relieves": getattr(self, "relief_of", {}).get(uid)}
 
     def task_acknowledged(self, uid):
         """True if a heartbeat shows `uid` applied a command carrying its
@@ -939,6 +940,9 @@ class SearchStation(GroundStation):
                 self.lane_of[v] = self.lane_of.pop(u)
                 self.log(f"GCS: UAV{u} home for a battery swap -> standby UAV{v} takes strips "
                          f"{self.lane_of[v][0]}-{self.lane_of[v][1]}")
+        rel = self.__dict__.setdefault("relief_of", {})
+        for v in [v for v in rel if v not in self.lane_of or rel[v] in self.lane_of]:
+            del rel[v]
         if C.RELIEF_AHEAD and spares:
             self._relieve_ahead(alive, spares, now)
         shadow = self.__dict__.setdefault("shadow_of", {})     # standby -> silent searcher it covers
@@ -1039,14 +1043,29 @@ class SearchStation(GroundStation):
             lead = math.hypot(cx - pv[0], pv[1]) / C.CRUISE_SPEED + C.BASE_ALT / C.CLIMB_SPEED + C.RELIEF_LEAD_S
             if t_left <= lead:
                 due.append((t_left, u))
+        rot = not due
+        if not due and C.RELIEF_ROTATE and now - getattr(self, "_last_relief", -1e9) >= C.ROT_GAP_S:
+            # rotation: relieve the lowest-battery searcher whenever the standby is on its pad,
+            # so battery swaps are spread over time instead of the whole fleet at once
+            for u, (a, b) in self.lane_of.items():
+                k = self.known.get(u)
+                if (k is None or u not in alive or k["status"] != A.ACTIVE
+                        or u in getattr(self, "shadow_of", {}).values()):
+                    continue
+                bat = k["battery"] - drain * (now - k["last_seen"])
+                if bat <= C.ROT_BAT:
+                    due.append(((bat - C.ROT_BAT) * 1e3, u))
         if not due:
             return
-        _, u = min(due)
+        key, u = min(due)
+        why = "rotation (spread battery swaps)" if rot else f"due home in ~{max(0.0, key):.0f}s"
+        self._last_relief = now
+        self.__dict__.setdefault("relief_of", {})[v] = u
         spares.remove(v)
         a, b = self.lane_of.pop(u)
         self.lane_of[v] = (a, b)
         self.relieved_ahead = getattr(self, "relieved_ahead", 0) + 1
-        self.log(f"GCS: UAV{u} due home in ~{max(0.0, _):.0f}s -> standby UAV{v} launched ahead to take "
+        self.log(f"GCS: UAV{u} {why} -> standby UAV{v} launched ahead to take "
                  f"strips {a}-{b}")
 
     def _shadow_evidence(self, now):

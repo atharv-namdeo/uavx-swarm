@@ -538,6 +538,12 @@ class SwarmSim:
                 b = live[bid]
                 if rng.random() < p_loss:
                     continue
+                for x, y in ((a, b), (b, a)):        # relief handshake: "your strips are mine, go home"
+                    if (getattr(x, "relieves", None) == y.id and y.status == A.ACTIVE
+                            and y.task[0] == A.SEARCH and x.task[0] == A.SEARCH
+                            and y.task[2][:2] == x.task[2][:2]):
+                        y.status = A.RTH
+                        y._say(f"relieved on its strips by UAV{x.id} -> home for a battery swap")
                 acked = a.det_acked | b.det_acked
                 a.det_acked |= acked
                 b.det_acked |= acked

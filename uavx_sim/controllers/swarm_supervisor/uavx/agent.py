@@ -334,6 +334,7 @@ class Uav:
         self.data -= cmd["delivered"]
         self.det_acked |= cmd["delivered"] & self.det.keys()   # GCS has these targets
         self.forwarding = not cmd.get("drain", False)
+        self.relieves = cmd.get("relieves")    # the searcher this UAV has taken the strips of
         task = cmd["task"]
         if (task is not None and self.shadow_report is not None and task[0] == SEARCH
                 and task[2] == self.shadow_report[0]):

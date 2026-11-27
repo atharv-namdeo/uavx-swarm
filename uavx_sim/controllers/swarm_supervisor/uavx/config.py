@@ -251,6 +251,9 @@ EARLY_SWAP_S = None         # search mode: in this window before the last site a
                             # battery will not last to the end of the search swaps early (None = off)
 RELIEF_AHEAD = False        # search mode + standby: launch the standby to a searcher's strips before that
                             # searcher must turn home (predicted from its last heard battery), not after it lands
+RELIEF_ROTATE = False       # RELIEF_AHEAD: also relieve the lowest-battery searcher (below ROT_BAT %)
+ROT_BAT = 80.0              # whenever the standby is free, so swaps spread over the mission
+ROT_GAP_S = 0.0             # s between rotation reliefs
 RELIEF_LEAD_S = 30.0        # RELIEF_AHEAD: s of slack on top of the standby's flight time to the strips
 CHECKIN_S = None            # search mode: a searcher silent this long flies back into GCS range once
                             # (proof of life, collects new tasks); None = never
@@ -434,6 +437,9 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         CHECKIN_S = float(_os.environ["UAVX_CHECKIN"]) if _os.environ.get("UAVX_CHECKIN") else None
         RELIEF_AHEAD = _os.environ.get("UAVX_RELIEF", "0") == "1"
         RELIEF_LEAD_S = float(_os.environ.get("UAVX_RELIEFLEAD", "30"))
+        RELIEF_ROTATE = _os.environ.get("UAVX_ROTATE", "0") == "1"
+        ROT_BAT = float(_os.environ.get("UAVX_ROTBAT", "80"))
+        ROT_GAP_S = float(_os.environ.get("UAVX_ROTGAP", "0"))
         # contact points within radio range of the GCS but clear of the pads
         MULE_SLOTS = [(-615.0, 42.0), (-615.0, -42.0)]
         ARM_R0 = 0.7 * COMM_RANGE

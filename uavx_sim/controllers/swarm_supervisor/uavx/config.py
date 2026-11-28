@@ -261,6 +261,7 @@ RELIEVED_RETASKABLE = False # a relieved searcher flies home on a HOME task (re-
 HOME_LISTEN_S = 10.0        # RELIEVED_RETASKABLE: s a relieved UAV listens at the mule slot before landing
 PRIORITY_DEADLINE = None    # s of slack: a priority region not delivered by (expected round trip + this)
                             # goes to a second UAV as well (its first responder may have failed silently)
+MULE_LINGER_S = None        # s a mule stays at its slot after its imagery is acked (to pick up a new task)
 ROT_KEEP = 0                # rotation never takes the last ROT_KEEP standbys (kept for priority / failures)
 ROT_GAP_S = 0.0             # s between rotation reliefs
 RELIEF_LEAD_S = 30.0        # RELIEF_AHEAD: s of slack on top of the standby's flight time to the strips
@@ -446,7 +447,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         CHECKIN_S = float(_os.environ["UAVX_CHECKIN"]) if _os.environ.get("UAVX_CHECKIN") else None
         RELIEF_AHEAD = _os.environ.get("UAVX_RELIEF", "1") == "1"
         RELIEF_LEAD_S = float(_os.environ.get("UAVX_RELIEFLEAD", "30"))
-        RELIEF_ROTATE = _os.environ.get("UAVX_ROTATE", "1") == "1"
+        RELIEF_ROTATE = _os.environ.get("UAVX_ROTATE", "0") == "1"
         ROT_BAT = float(_os.environ.get("UAVX_ROTBAT", "80"))
         ROT_GAP_S = float(_os.environ.get("UAVX_ROTGAP", "0"))
         ROT_KEEP = int(_os.environ.get("UAVX_ROTKEEP", "0"))
@@ -457,6 +458,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         # several times per sortie; battery RTH and the GCS battery bound already cover a lost link.
         LOST_LINK_ABORT = float(_os.environ.get("UAVX_ABORT", "900"))
         PRIORITY_DEADLINE = float(_os.environ.get("UAVX_PDEADLINE", "120")) or None
+        MULE_LINGER_S = float(_os.environ.get("UAVX_LINGER", "0")) or None
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

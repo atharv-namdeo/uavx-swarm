@@ -486,12 +486,16 @@ class Uav:
         if self.mule and not pending:
             self.mule = False
             self._say("imagery acked, resuming task")
+            if C.MULE_LINGER_S:
+                self._linger_until = now + C.MULE_LINGER_S   # stay in GCS range briefly: it may have a new task
         if self.mule and not C.MULE_HYSTERESIS and silent <= C.LOST_LINK_WITH_DATA:
             self.mule = False            # pre-fix behaviour, kept only for before/after runs
         done = kind == SURVEY and poi in self.surveyed and not pending
         fragment_falls_back = silent > C.LOST_LINK_RELAY and any(
             k == RELAY for k in self.mesh_tasks)
         checkin = C.CHECKIN_S is not None and kind == SEARCH and silent > C.CHECKIN_S
+        if now < getattr(self, "_linger_until", -1.0) and kind == SEARCH:
+            return toward_gcs
         if (self.mule or checkin
                 or (kind == RELAY and silent > C.LOST_LINK_RELAY)
                 or fragment_falls_back

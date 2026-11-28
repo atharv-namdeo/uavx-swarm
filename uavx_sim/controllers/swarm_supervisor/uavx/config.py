@@ -450,6 +450,10 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         ROT_KEEP = int(_os.environ.get("UAVX_ROTKEEP", "0"))
         PASS_CIRCULATION = _os.environ.get("UAVX_CIRC", "0") == "1"
         RELIEVED_RETASKABLE = _os.environ.get("UAVX_RETASK", "0") == "1"
+        # lost-link return: a searcher silent this long flies back toward the GCS. 300 s sent
+        # far-strip searchers (out of contact most of the time by design) on ~1 km check-in trips
+        # several times per sortie; battery RTH and the GCS battery bound already cover a lost link.
+        LOST_LINK_ABORT = float(_os.environ.get("UAVX_ABORT", "300"))
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

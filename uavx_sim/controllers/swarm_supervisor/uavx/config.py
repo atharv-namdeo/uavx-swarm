@@ -232,6 +232,7 @@ RTH_MARGIN = 5.0            # % above (energy home + reserve) at which a UAV tur
 PRESUME_DEAD = "timer"      # "timer": a silent searcher is dead after LANE_HOLD_S; "battery": only once
                             # it would have had to land (it is always heard on its pad), see gcs.SearchStation
 PRESUME_DEAD_SLACK = 90.0   # s added to the battery bound
+MULE_ALT = None             # height above ground over a mule slot (None = stay at cruise height)
 MULE_SLOTS = None           # None = carry data back to the GCS itself; else [(x, y)] contact points off the apron
 PRIORITY_TASKS = False      # search mode: new high-priority regions are surveyed by the first reachable UAV
 STABLE_LANES = False        # search mode: fixed strips, a lost UAV's span merges into a neighbour's
@@ -443,7 +444,16 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         ROT_GAP_S = float(_os.environ.get("UAVX_ROTGAP", "0"))
         ROT_KEEP = int(_os.environ.get("UAVX_ROTKEEP", "0"))
         # contact points within radio range of the GCS but clear of the pads
-        MULE_SLOTS = [(-615.0, 42.0), (-615.0, -42.0)]
+        # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
+        # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so
+        # a mule could hover there for minutes without getting its imagery through. The slots now
+        # sit 34 m from the antenna on the ground plane, >= 21 m from every pad, and the mule
+        # descends to MULE_ALT over them (3-D distance ~36 m, inside the clean band).
+        if _os.environ.get("UAVX_MULEFIX", "1") == "1":
+            MULE_SLOTS = [(-625.0, 32.0), (-625.0, -32.0)]
+            MULE_ALT = 15.0
+        else:
+            MULE_SLOTS = [(-615.0, 42.0), (-615.0, -42.0)]
         ARM_R0 = 0.7 * COMM_RANGE
         ARM_SPACING = 0.8 * COMM_RANGE
         ARM_SPACING_MIN = 0.6 * COMM_RANGE

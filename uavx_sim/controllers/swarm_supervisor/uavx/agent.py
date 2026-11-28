@@ -451,7 +451,11 @@ class Uav:
 
         silent = now - self.last_heard_gcs
         kind, xy, poi = self.task
-        toward_gcs = (*mule_slot(self.id), self.cruise_alt)
+        slot = mule_slot(self.id)
+        z_slot = self.cruise_alt
+        if C.MULE_ALT is not None and math.hypot(slot[0] - self.pos[0], slot[1] - self.pos[1]) < 40.0:
+            z_slot = self.ground(*slot) + C.MULE_ALT     # descend over the slot: well inside GCS radio range
+        toward_gcs = (*slot, z_slot)
 
         # Lost-link recovery (onboard, from local knowledge only):
         #  * DATA MULE, with hysteresis: holding imagery the GCS hasn't acked

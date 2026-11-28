@@ -542,7 +542,11 @@ class SwarmSim:
                     if (getattr(x, "relieves", None) == y.id and y.status == A.ACTIVE
                             and y.task[0] == A.SEARCH and x.task[0] == A.SEARCH
                             and y.task[2][:2] == x.task[2][:2]):
-                        y.status = A.RTH
+                        if C.RELIEVED_RETASKABLE:
+                            y.task = (A.HOME, None, None)    # still ACTIVE: the GCS can re-task it on the way
+                            y.relieved_home, y._hh = True, None
+                        else:
+                            y.status = A.RTH
                         x.relief_pending = None
                         y._say(f"relieved on its strips by UAV{x.id} -> home for a battery swap")
                 acked = a.det_acked | b.det_acked

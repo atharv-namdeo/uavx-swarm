@@ -1061,6 +1061,8 @@ class SearchStation(GroundStation):
         why = "rotation (spread battery swaps)" if rot else f"due home in ~{max(0.0, key):.0f}s"
         self._last_relief = now
         self.__dict__.setdefault("relief_of", {})[v] = u
+        if C.RELIEVED_RETASKABLE:
+            self._set_task(u, (A.HOME, None, None), ("HOME",), now)   # any command that reaches it says so
         spares.remove(v)
         a, b = self.lane_of.pop(u)
         self.lane_of[v] = (a, b)

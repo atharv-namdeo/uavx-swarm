@@ -256,6 +256,9 @@ RELIEF_ROTATE = False       # RELIEF_AHEAD: also relieve the lowest-battery sear
 ROT_BAT = 80.0              # whenever the standby is free, so swaps spread over the mission
 PASS_CIRCULATION = False    # stable lanes, even pass count: passes flown in a fixed direction (see agent._stalest_pass)
 RELIEF_SEEK_S = 400.0       # a relieving UAV circulates against the owner at most this long
+RELIEVED_RETASKABLE = False # a relieved searcher flies home on a HOME task (re-taskable, e.g. for a
+                            # priority region) instead of in RTH, which ignores every new task
+HOME_LISTEN_S = 10.0        # RELIEVED_RETASKABLE: s a relieved UAV listens at the mule slot before landing
 ROT_KEEP = 0                # rotation never takes the last ROT_KEEP standbys (kept for priority / failures)
 ROT_GAP_S = 0.0             # s between rotation reliefs
 RELIEF_LEAD_S = 30.0        # RELIEF_AHEAD: s of slack on top of the standby's flight time to the strips
@@ -446,6 +449,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         ROT_GAP_S = float(_os.environ.get("UAVX_ROTGAP", "0"))
         ROT_KEEP = int(_os.environ.get("UAVX_ROTKEEP", "0"))
         PASS_CIRCULATION = _os.environ.get("UAVX_CIRC", "0") == "1"
+        RELIEVED_RETASKABLE = _os.environ.get("UAVX_RETASK", "0") == "1"
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

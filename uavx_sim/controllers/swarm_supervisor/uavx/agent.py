@@ -345,6 +345,8 @@ class Uav:
         elif task is not None and task[0] == SEARCH and self.shadow_report is not None:
             self.shadow_report = None         # a new search task: the old report has been delivered
         if task is not None and task != self.task:
+            if task[0] != HOME:
+                self.relieved_home = False
             if task[0] == SEARCH and len(task[2]) >= 5:
                 self.relief_pending = now          # a shadow seeks its owner the same way as a relief
             self.survey_timer = 0.0
@@ -499,6 +501,16 @@ class Uav:
         if done:
             return (self.pos[0], self.pos[1], self.cruise_alt)
 
+        if kind == HOME and getattr(self, "relieved_home", False):
+            # relieved with charge to spare: check in at the mule slot (in GCS radio range) and
+            # listen for HOME_LISTEN_S before landing, so the GCS can give it a new priority task
+            if silent < 1.5:
+                self._hh = self._hh if getattr(self, "_hh", None) is not None else now
+            else:
+                self._hh = None
+            if self._hh is None or now - self._hh < C.HOME_LISTEN_S:
+                return toward_gcs
+            self.relieved_home = False
         if kind == HOME:
             if self._at(pad_position(self.id), 0.5):
                 self.status = RTH       # reuse the landing logic

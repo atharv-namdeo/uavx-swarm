@@ -418,7 +418,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         # detections; capped at 0.95 per detector run (shadows, motion blur, trees).
         DETECT_CURVE = [(10.0, 0.95), (30.0, 0.95), (35.0, 0.80), (40.0, 0.0)]
         MAX_DETECT_ALT = 40.0
-        BASE_ALT = float(_os.environ.get("UAVX_BASEALT", "22"))   # manual: 15-25 m; 22-28 m = wider swath, same detection
+        BASE_ALT = float(_os.environ.get("UAVX_BASEALT", "25"))   # manual: 15-25 m; 22-28 m = wider swath, same detection
         ALT_STEP = float(_os.environ.get("UAVX_ALTSTEP", "0.8"))   # separation is horizontal (R_SAFE); layers only spread
         RANDOM_TARGETS = (10, 3, 30.0, 1800.0)             # 10 sites: a few at the start, the last at 30 min
         HIDDEN_TARGETS = []
@@ -441,22 +441,22 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         SHADOW_AFTER_S = float(_os.environ.get("UAVX_SHADOW", "0")) or None
         SHADOW_MAX_S = float(_os.environ.get("UAVX_SHADOWMAX", "0")) or None
         GOSSIP = _os.environ.get("UAVX_GOSSIP", "1") == "1"
-        EARLY_SWAP_S = float(_os.environ.get("UAVX_EARLYSWAP", "250")) or None
+        EARLY_SWAP_S = float(_os.environ.get("UAVX_EARLYSWAP", "0")) or None
         SEARCH_SPARES = int(_os.environ.get("UAVX_SPARES", "1"))
         CHECKIN_S = float(_os.environ["UAVX_CHECKIN"]) if _os.environ.get("UAVX_CHECKIN") else None
-        RELIEF_AHEAD = _os.environ.get("UAVX_RELIEF", "0") == "1"
+        RELIEF_AHEAD = _os.environ.get("UAVX_RELIEF", "1") == "1"
         RELIEF_LEAD_S = float(_os.environ.get("UAVX_RELIEFLEAD", "30"))
-        RELIEF_ROTATE = _os.environ.get("UAVX_ROTATE", "0") == "1"
+        RELIEF_ROTATE = _os.environ.get("UAVX_ROTATE", "1") == "1"
         ROT_BAT = float(_os.environ.get("UAVX_ROTBAT", "80"))
         ROT_GAP_S = float(_os.environ.get("UAVX_ROTGAP", "0"))
         ROT_KEEP = int(_os.environ.get("UAVX_ROTKEEP", "0"))
-        PASS_CIRCULATION = _os.environ.get("UAVX_CIRC", "0") == "1"
-        RELIEVED_RETASKABLE = _os.environ.get("UAVX_RETASK", "0") == "1"
+        PASS_CIRCULATION = _os.environ.get("UAVX_CIRC", "1") == "1"
+        RELIEVED_RETASKABLE = _os.environ.get("UAVX_RETASK", "1") == "1"
         # lost-link return: a searcher silent this long flies back toward the GCS. 300 s sent
         # far-strip searchers (out of contact most of the time by design) on ~1 km check-in trips
         # several times per sortie; battery RTH and the GCS battery bound already cover a lost link.
-        LOST_LINK_ABORT = float(_os.environ.get("UAVX_ABORT", "300"))
-        PRIORITY_DEADLINE = float(_os.environ.get("UAVX_PDEADLINE", "0")) or None
+        LOST_LINK_ABORT = float(_os.environ.get("UAVX_ABORT", "900"))
+        PRIORITY_DEADLINE = float(_os.environ.get("UAVX_PDEADLINE", "120")) or None
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

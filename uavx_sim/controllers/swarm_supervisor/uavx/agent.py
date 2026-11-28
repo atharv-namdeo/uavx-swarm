@@ -334,7 +334,10 @@ class Uav:
         self.data -= cmd["delivered"]
         self.det_acked |= cmd["delivered"] & self.det.keys()   # GCS has these targets
         self.forwarding = not cmd.get("drain", False)
-        self.relieves = cmd.get("relieves")    # the searcher this UAV has taken the strips of
+        rel = cmd.get("relieves")              # the searcher this UAV has taken the strips of
+        if rel is not None and rel != getattr(self, "relieves", None):
+            self.relief_pending = now          # until the handshake: sweep against the owner's circulation
+        self.relieves = rel
         task = cmd["task"]
         if (task is not None and self.shadow_report is not None and task[0] == SEARCH
                 and task[2] == self.shadow_report[0]):
@@ -342,6 +345,8 @@ class Uav:
         elif task is not None and task[0] == SEARCH and self.shadow_report is not None:
             self.shadow_report = None         # a new search task: the old report has been delivered
         if task is not None and task != self.task:
+            if task[0] == SEARCH and len(task[2]) >= 5:
+                self.relief_pending = now          # a shadow seeks its owner the same way as a relief
             self.survey_timer = 0.0
             self.task = task
             self.sw_idx = None                # pick the nearest waypoint of the new lane
@@ -636,7 +641,16 @@ class Uav:
                     key=lambda k: (self._pass_seen.get(round(passes[k][0][0]), -1.0),
                                    abs(passes[k][0][0] - self.pos[0])))
             a, b = passes[k]
-            if math.hypot(b[0] - self.pos[0], b[1] - self.pos[1]) < math.hypot(a[0] - self.pos[0], a[1] - self.pos[1]):
+            if C.PASS_CIRCULATION and len(passes) % 2 == 0:
+                # even pass count: every searcher flies its passes in their listed direction, so
+                # it circulates its strip one way; a UAV sent to relieve it circulates the other
+                # way until they meet, which then takes at most about half a lap
+                rp = getattr(self, "relief_pending", None)
+                if rp is not None and now - rp > C.RELIEF_SEEK_S:
+                    self.relief_pending = rp = None
+                if rp is not None:
+                    a, b = b, a
+            elif math.hypot(b[0] - self.pos[0], b[1] - self.pos[1]) < math.hypot(a[0] - self.pos[0], a[1] - self.pos[1]):
                 a, b = b, a
             q = self._lane_q = [a, b, self.task[2], False]      # entry, exit, task id, on the pass
         if not q[3] and self._at(q[0], 4.0):

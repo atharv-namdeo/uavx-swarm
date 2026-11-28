@@ -543,6 +543,7 @@ class SwarmSim:
                             and y.task[0] == A.SEARCH and x.task[0] == A.SEARCH
                             and y.task[2][:2] == x.task[2][:2]):
                         y.status = A.RTH
+                        x.relief_pending = None
                         y._say(f"relieved on its strips by UAV{x.id} -> home for a battery swap")
                 acked = a.det_acked | b.det_acked
                 a.det_acked |= acked

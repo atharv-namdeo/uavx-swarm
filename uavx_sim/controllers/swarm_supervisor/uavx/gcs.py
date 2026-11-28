@@ -1121,9 +1121,14 @@ class SearchStation(GroundStation):
                 self.responder.pop(pid, None)
                 continue
             uid = self.responder.get(pid)
+            kt = self.known.get(uid, {}).get("task") if uid is not None else None
+            took_it = bool(kt and kt[0] == A.SURVEY and kt[2] == pid)
             if uid is not None and (uid not in alive or uid in out
-                                    or self.known.get(uid, {}).get("status") in (A.RTH, A.SERVICE)):
+                                    or self.known.get(uid, {}).get("status") in (A.RTH, A.SERVICE)
+                                    or (uid not in usable and not took_it)):
+                # out of contact before its heartbeat showed the task: it may never get it
                 self.log(f"GCS: responder UAV{uid} for {pid} unavailable -> reassigning")
+                self.responder.pop(pid, None)
                 uid = None
             if uid is None:
                 cands = []

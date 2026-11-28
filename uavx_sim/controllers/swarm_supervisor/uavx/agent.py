@@ -480,7 +480,8 @@ class Uav:
         #    back; in contact -> hold where it is until re-tasked;
         #  * silent for too long -> come back regardless.
         pending = self.next_chunk() is not None or self.det_unacked()
-        if pending and silent > C.LOST_LINK_WITH_DATA and not self.mule:
+        if (pending and silent > C.LOST_LINK_WITH_DATA and not self.mule
+                and not self._defer_delivery(now, kind, slot)):
             self.mule = True
             self._say("carrying imagery back (data mule)")
         if self.mule and not pending:
@@ -569,6 +570,17 @@ class Uav:
             reach = max(C.APRON_REQUEST_R, math.hypot(hx - px, hy - py) + 20.0)
             return math.hypot(self.pos[0] - px, self.pos[1] - py) <= reach
         return False
+
+    def _defer_delivery(self, now, kind, slot):
+        """MULE_DEFER_S: a searcher far from the GCS that holds only fresh detections keeps
+        sweeping its strip and carries them back as one batch, instead of flying a round
+        trip of up to 2 km for each one (a far strip was otherwise barely searched)."""
+        if not C.MULE_DEFER_S or kind != SEARCH or self.next_chunk() is not None:
+            return False
+        if math.hypot(slot[0] - self.pos[0], slot[1] - self.pos[1]) < C.MULE_DEFER_MIN_D:
+            return False
+        own = [d["t"] for pid, d in self.det.items() if pid not in self.det_acked and d.get("own", True)]
+        return bool(own) and now - min(own) < C.MULE_DEFER_S
 
     def det_unacked(self):
         """True while a detection made onboard has not been confirmed by the GCS.

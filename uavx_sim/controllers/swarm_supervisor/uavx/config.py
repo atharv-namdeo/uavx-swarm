@@ -265,6 +265,9 @@ HOME_LISTEN_S = 10.0        # RELIEVED_RETASKABLE: s a relieved UAV listens at t
 PRIORITY_DEADLINE = None    # s of slack: a priority region not delivered by (expected round trip + this)
                             # goes to a second UAV as well (its first responder may have failed silently)
 MULE_LINGER_S = None        # s a mule stays at its slot after its imagery is acked (to pick up a new task)
+MULE_DEFER_S = None         # searcher out of GCS range with a new detection keeps sweeping its strip until the
+                            # oldest undelivered detection is this old, then carries the batch back (None = at once)
+MULE_DEFER_MIN_D = 0.0      # ... only when the trip back is longer than this (m): near strips deliver at once
 ROT_KEEP = 0                # rotation never takes the last ROT_KEEP standbys (kept for priority / failures)
 ROT_GAP_S = 0.0             # s between rotation reliefs
 RELIEF_LEAD_S = 30.0        # RELIEF_AHEAD: s of slack on top of the standby's flight time to the strips
@@ -474,6 +477,8 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         LOST_LINK_ABORT = float(_os.environ.get("UAVX_ABORT", "900"))
         PRIORITY_DEADLINE = float(_os.environ.get("UAVX_PDEADLINE", "120")) or None
         MULE_LINGER_S = float(_os.environ.get("UAVX_LINGER", "0")) or None
+        MULE_DEFER_S = float(_os.environ.get("UAVX_MULEDEFER", "0")) or None
+        MULE_DEFER_MIN_D = float(_os.environ.get("UAVX_MULEDEFER_D", "0"))
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

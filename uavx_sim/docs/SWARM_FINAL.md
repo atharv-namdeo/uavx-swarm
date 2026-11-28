@@ -1,0 +1,93 @@
+# Final swarm configuration, 28–29 Nov 2026: merged version vs final-submission version
+
+Python simulator, organisers' world (`UAVX_PROFILE=stage2 UAVX_WORLD=organiser`): 1 km × 1 km forest, 8 UAVs
+(7 searchers + 1 standby), params.yaml R_COMM 50 m, R_SAFE 20 m, T_MAX_BATTERY 20 min.
+Benchmark: `tools/org_categories.py`, the 10 organiser categories (no priority tasks, organisers 28 Nov).
+
+- **Final submission** = branch `team-final` (the team's final-submission code: organisers' 28 Nov answers,
+  120 s battery swap, Jetson-measured detector, 10 s rule from send, shadow search on).
+- **Merged** = branch `merged`: the same rules plus our swarm fixes (list below). Current defaults.
+
+Both versions run the same seeds, so every row is the same 400 situations (40 worlds × 10 categories).
+Seeds 0–19 were used while tuning; seeds 20–39 were never used for tuning.
+
+## Head to head, seeds 0–39 (400 runs each)
+
+| Metric | Final submission | **Merged** |
+|---|---|---|
+| Runs passing every check | 369/400 (92.3%) | **388/400 (97.0%)** |
+| &nbsp;&nbsp;seeds 0–19 (tuning) | 187/200 | **195/200** |
+| &nbsp;&nbsp;seeds 20–39 (never tuned on) | 182/200 | **193/200** |
+| Sites found and reported | 3959/4000 | **3981/4000** |
+| Site appears → report at GCS (mean) | 303 s | **251 s** |
+| Reports within 10 s of sending | 98.7% | **99.0%** |
+| Closest approach between any two UAVs | 10.9 m | **20.2 m** (R_SAFE 20 m) |
+| Safety violations / batteries depleted | 0 / 0 | 0 / 0 |
+| Combined category | 29/40 | **30/40** |
+
+Per category (runs passing, of 40):
+
+| Category | Final submission | **Merged** |
+|---|---|---|
+| baseline | 39 | **40** |
+| uav_failure | 36 | **40** |
+| double_failure | 33 | **38** |
+| failsafe_failure | 35 | **40** |
+| uav_radio_outage | 39 | **40** |
+| swarm_blackout | 40 | 40 |
+| gcs_blackout | 40 | 40 |
+| packet_loss | 39 | **40** |
+| battery_fault | 39 | **40** |
+| combined | 29 | **30** |
+
+Ahead in 8 categories, level in 2, behind in none.
+
+Result files: `results/org_categories_{f0_team_final,hf_team_final}.json` (final submission),
+`results/org_categories_{s1_spanpush,hs1}.json` (merged; identical to the current defaults, checked run by run).
+
+## What the merged version fixes, and why
+
+| Issue in the final-submission version | Fix in merged | Switch (default) |
+|---|---|---|
+| Mule contact slots, (-615, ±42) at cruise height, were 49–52 m from the GCS antenna: at the edge of a 50 m radio. A mule could hover for minutes without its imagery getting through. | Slots (-625, ±32), mule descends to 15 m: ~36 m from the antenna. | `UAVX_MULEFIX=1` |
+| Far-strip searchers flew ~1 km home after 300 s of silence, though silence is normal for them, leaving the strip unswept. Main cause of late and missed sites. | Lost-link return after 900 s; the battery return and the GCS battery bound already cover a real loss. | `UAVX_ABORT=900` |
+| An early-swap rule sent the whole fleet home at once at ~1550 s. | Off. | `UAVX_EARLYSWAP=0` |
+| A strip sat empty while its searcher swapped batteries. | The standby launches ahead of the predicted return and takes the strip over in the air (relay-race handover). | `UAVX_RELIEF=1` |
+| A relief/shadow UAV sweeping the same way as the owner could chase it for ~10 min. | It sweeps against the owner's direction, so they meet within half a lap. | `UAVX_CIRC=1` |
+| Search at 22 m: 3 passes per strip. | 25 m: 2 passes per strip, detection unchanged up to 30 m. | `UAVX_BASEALT=25` |
+| When a lost UAV's strips were merged into a neighbour's, the neighbour (out of range) often never got the new span and swept only its old strip, sometimes for 10+ min. | The new span goes into the neighbour's task at once, so the first command it hears carries it. 192 → 195/200 (seeds 0–19), 191 → 193/200 (seeds 20–39), report time unchanged. | `UAVX_SPANPUSH=1` |
+| With a shorter radio in params.yaml (R_COMM 30 m) the mule slots were out of range: reports only arrived on landing (seed 41 baseline: 7/10). | Below ~45 m the slots move to (-633, ±11) at 12 m (~23 m from the antenna, 21 m+ from every pad). Seed 41: 10/10. R_COMM 50 unchanged. | `UAVX_MULEADAPT=1` |
+| A standby lost while shadowing dropped out of the GCS log silently. | Logged as presumed lost ("one standby fewer"). Log only, no behaviour change. | always on |
+
+## Tried and rejected (measured, then switched off)
+
+| Idea | Result | Switch |
+|---|---|---|
+| Batched delivery: a far searcher keeps searching and carries several reports home in one trip | Report time 248 → 427 s, combined 16 → 11/20, closest approach 14.8 m. | `UAVX_MULEDEFER` (off) |
+| Shadow search off | 386/400 vs 388/400 with it; on runs where a hard failure hit a working searcher, 144/158 (91%) vs 124/130 (95%) with shadow. Kept on. | `UAVX_SHADOW=0` |
+| Round 14 (on the merged version): no standby, rolling relief rotation, faster shadow proof (120 s), earlier shadow (180 s) | None beat the merged defaults on seeds 0–19. | `UAVX_SPARES=0`, `UAVX_ROTATE=1`, `UAVX_SHADOWPROOF=120`, `UAVX_SHADOW=180` |
+| Mule linger after its imagery is acked (27 Nov) | Lost 3–4 passes on held-out seeds. | `UAVX_LINGER` (off) |
+
+## Stress tests: params.yaml changed (seeds 40–49, 100 runs per condition)
+
+_Pending: rounds 17f (final submission) and 20 (merged), running._
+
+## Fresh seeds 40–79 (400 runs each, never used before)
+
+_Pending: rounds 18n (final submission) and 20 (merged), running._
+
+## Known limits
+
+- **Report time (~250 s vs ~200 s for the best known team).** ~170 s is waiting to be seen (a strip is 140 m × 970 m, one lap ~210 s at 10 m/s); ~70 s is carrying the report up to 1.1 km home.
+- **A silent failure with no standby left** (both failures in a double/combined run): the strip waits for the GCS battery bound, up to ~15 min.
+- **R_COMM below ~28 m:** even the close slots leave the clean radio band.
+
+## How to run
+
+```
+cd uavx_sim
+python tools/org_categories.py --seeds 20                         # current defaults, seeds 0-19
+python tools/org_categories.py --seeds 20 --seed0 20 --tag holdout
+UAVX_RCOMM=30 python tools/org_categories.py --seeds 10 --seed0 40 --tag rc30
+python tools/targets.py results/org_categories.json results/org_categories_holdout.json
+```

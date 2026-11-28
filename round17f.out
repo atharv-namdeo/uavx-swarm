@@ -1,0 +1,4 @@
+cp: cannot stat 'results/org_categories_F_rc30.*': No such file or directory
+done F_rc30
+cp: cannot stat 'results/org_categories_F_rc40.*': No such file or directory
+done F_rc40

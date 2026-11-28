@@ -268,6 +268,7 @@ MULE_LINGER_S = None        # s a mule stays at its slot after its imagery is ac
 MULE_DEFER_S = None         # searcher out of GCS range with a new detection keeps sweeping its strip until the
                             # oldest undelivered detection is this old, then carries the batch back (None = at once)
 SPAN_PUSH = False           # STABLE_LANES: update an out-of-contact searcher's task when its span changes
+PASS_RESUME = False         # STABLE_LANES: after an interruption, resume a part-swept pass where it was left
 MULE_DEFER_MIN_D = 0.0      # ... only when the trip back is longer than this (m): near strips deliver at once
 ROT_KEEP = 0                # rotation never takes the last ROT_KEEP standbys (kept for priority / failures)
 ROT_GAP_S = 0.0             # s between rotation reliefs
@@ -483,6 +484,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         # Span push on by default (28 Nov): 195/200 vs 192/200 on seeds 0-19, 388/400 over seeds 0-39
         # with shadow on; report time unchanged. UAVX_SPANPUSH=0 turns it off.
         SPAN_PUSH = _os.environ.get("UAVX_SPANPUSH", "1") == "1"
+        PASS_RESUME = _os.environ.get("UAVX_RESUME", "0") == "1"
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

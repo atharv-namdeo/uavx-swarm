@@ -660,11 +660,25 @@ class Uav:
         if not hasattr(self, "_pass_seen"):
             self._pass_seen, self._lane_q, self._last_search = {}, None, now
         if now - self._last_search > 1.0:
+            q0 = self._lane_q
+            if C.PASS_RESUME and q0 is not None and q0[3]:
+                # left the pass part-way (a mule trip): come back to where it left, not to the
+                # start of the nearest unfinished pass. Without this a far searcher that finds
+                # sites often restarts its nearer pass after every trip and its farther pass
+                # can go unswept for 15+ min (combined seed 9: T2, never seen in 2600 s)
+                self._resume = (q0[1], getattr(self, "_on_pass_at", q0[0]))
             self._lane_q = None                  # back from an interruption: re-pick the stalest pass
         self._last_search = now
         passes = [(wps[i], wps[i + 1]) for i in range(0, len(wps), 2)]
+        ends = [p[0] for p in passes] + [p[1] for p in passes]
         q = self._lane_q
-        if q is None or q[2] != self.task[2] or q[0] not in [p[0] for p in passes] + [p[1] for p in passes]:
+        if q is None or q[2] != self.task[2] or (q[1] if C.PASS_RESUME else q[0]) not in ends:
+            r = getattr(self, "_resume", None)
+            self._resume = None
+            if r is not None and r[0] in ends:
+                ex = r[0]
+                q = self._lane_q = [(ex[0], r[1][1]), ex, self.task[2], False]
+                return self._stalest_pass_step(q, wps, now)
             k = min(range(len(passes)),
                     key=lambda k: (self._pass_seen.get(round(passes[k][0][0]), -1.0),
                                    abs(passes[k][0][0] - self.pos[0])))
@@ -681,12 +695,17 @@ class Uav:
             elif math.hypot(b[0] - self.pos[0], b[1] - self.pos[1]) < math.hypot(a[0] - self.pos[0], a[1] - self.pos[1]):
                 a, b = b, a
             q = self._lane_q = [a, b, self.task[2], False]      # entry, exit, task id, on the pass
+        return self._stalest_pass_step(q, wps, now)
+
+    def _stalest_pass_step(self, q, wps, now):
         if not q[3] and self._at(q[0], 4.0):
             q[3] = True                                          # entered: now sweep to the exit
         if q[3] and self._at(q[1], 4.0):
             self._pass_seen[round(q[1][0])] = now
             self._lane_q = None
             return self._stalest_pass(wps, now)
+        if q[3]:
+            self._on_pass_at = (self.pos[0], self.pos[1])
         x, y = q[1] if q[3] else q[0]
         return (x, y, self.cruise_alt)
 

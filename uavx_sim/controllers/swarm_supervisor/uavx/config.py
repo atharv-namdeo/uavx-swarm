@@ -480,7 +480,9 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         MULE_LINGER_S = float(_os.environ.get("UAVX_LINGER", "0")) or None
         MULE_DEFER_S = float(_os.environ.get("UAVX_MULEDEFER", "0")) or None
         MULE_DEFER_MIN_D = float(_os.environ.get("UAVX_MULEDEFER_D", "0"))
-        SPAN_PUSH = _os.environ.get("UAVX_SPANPUSH", "0") == "1"
+        # Span push on by default (28 Nov): 195/200 vs 192/200 on seeds 0-19, 388/400 over seeds 0-39
+        # with shadow on; report time unchanged. UAVX_SPANPUSH=0 turns it off.
+        SPAN_PUSH = _os.environ.get("UAVX_SPANPUSH", "1") == "1"
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so
@@ -492,6 +494,21 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
             MULE_ALT = 15.0
         else:
             MULE_SLOTS = [(-615.0, 42.0), (-615.0, -42.0)]
+        # A shorter radio (params.yaml R_COMM < ~45 m) puts those slots past the clean band, or out of
+        # range (R_COMM 30: 36 m > 30 m, reports only arrived on landing). Then the mules use two
+        # closer, lower slots west of the GCS on the open apron: 21 m+ from every pad, R_SAFE + 2 m
+        # apart, ~23 m from the antenna at R_SAFE 20 (clean band down to R_COMM ~29 m). 12 m high, not
+        # lower: every cruise layer (25-31 m) stays < R_SAFE above a mule there, so the R_SAFE hold
+        # keeps a second mule from flying over it and then descending onto it (seen at 8 m, rc30
+        # combined seed 41: 19.8 m). UAVX_MULEADAPT=0 turns this off.
+        if (MULE_ALT and _os.environ.get("UAVX_MULEADAPT", "1") == "1"
+                and _os.environ.get("UAVX_MULEFIX", "1") == "1"):
+            _sx, _sy = MULE_SLOTS[0]
+            _d3 = ((_sx - GCS_POS[0]) ** 2 + (_sy - GCS_POS[1]) ** 2 + (MULE_ALT - GCS_POS[2]) ** 2) ** 0.5
+            if _d3 > 0.8 * COMM_RANGE:
+                _half = max(11.0, ((R_SAFE or 20.0) + 2.0) / 2.0)
+                MULE_SLOTS = [(GCS_POS[0] - 18.0, _half), (GCS_POS[0] - 18.0, -_half)]
+                MULE_ALT = 12.0
         ARM_R0 = 0.7 * COMM_RANGE
         ARM_SPACING = 0.8 * COMM_RANGE
         ARM_SPACING_MIN = 0.6 * COMM_RANGE

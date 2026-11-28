@@ -833,6 +833,14 @@ class SearchStation(GroundStation):
                           or now - self.known[uid]["last_seen"] < self._silence_allowed(uid))
                      and not (uid in self.presumed
                               and self.known[uid]["last_seen"] <= self.presumed[uid]))}
+        # a UAV with no strips of its own (a standby lost while shadowing) is otherwise dropped
+        # silently: say so once, so the operator sees the fleet is one standby short
+        gone = self.__dict__.setdefault("gone_logged", set())
+        gone &= set(self.known) - alive
+        for uid in sorted(set(self.known) - alive - gone):
+            gone.add(uid)
+            if uid not in self.lane_of:
+                self.log(f"GCS: UAV{uid} presumed lost (no strips of its own) -> one standby fewer")
         if C.STABLE_LANES:
             n = self._update_spans(alive, now)
             searchers = list(usable)

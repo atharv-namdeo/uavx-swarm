@@ -455,6 +455,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         GOSSIP = _os.environ.get("UAVX_GOSSIP", "1") == "1"
         EARLY_SWAP_S = float(_os.environ.get("UAVX_EARLYSWAP", "0")) or None
         SEARCH_SPARES = int(_os.environ.get("UAVX_SPARES", "1"))
+        SHADOW_PROOF_S = float(_os.environ.get("UAVX_SHADOWPROOF", "240"))
         # Battery swaps are allowed with "a realistic swap time" (organisers, 28 Nov). 120 s: land and
         # disarm, a person swaps the pack, power-up, GPS/EKF re-lock and pre-arm checks.
         SWAP_TIME = float(_os.environ.get("UAVX_SWAP", "120"))

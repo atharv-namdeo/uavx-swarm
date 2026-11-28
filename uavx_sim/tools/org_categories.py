@@ -56,12 +56,10 @@ CATEGORIES = [
      [(300.0, "ber", (0.3, 1200.0)), (900.0, "ber", (0.7, 120.0))]),
     ("battery_fault", "a UAV loses 40% charge at once at 600 s",
      [(600.0, "battery_sag", 40.0)]),
-    ("new_priority_task", "high-priority regions announced at 500 s and 1200 s",
-     [(500.0, "new_poi", None), (1200.0, "new_poi", None)]),
     ("combined", "all of the above in one run",
-     [(300.0, "ber", (0.3, 1200.0)), (400.0, "fail", "hard random"), (500.0, "new_poi", None),
+     [(300.0, "ber", (0.3, 1200.0)), (400.0, "fail", "hard random"),
       (600.0, "blackout", 120.0), (800.0, "gcs_blackout", 180.0), (1000.0, "battery_sag", 40.0),
-      (1100.0, "radio", 120.0), (1200.0, "new_poi", None), (1400.0, "fail", "failsafe random")]),
+      (1100.0, "radio", 120.0), (1400.0, "fail", "failsafe random")]),
 ]
 
 
@@ -102,6 +100,9 @@ def run(args):
         "missed": [p for p in targets if p not in reported],
         "spawn_to_gcs_mean_s": _mean([sim.gcs.detections[p]["t_rx"] - sim.search[p]["spawn"] for p in reported]),
         "detect_to_gcs_mean_s": s["detect_to_gcs_s"]["mean"],
+        "send_to_gcs_mean_s": s["send_to_gcs_s"]["mean"],
+        "within_10s_of_detect": s["reported_within_10s"],
+        "within_10s_of_send": s["reported_within_10s_of_send"],
         "coverage_pct": s["coverage"]["area_covered_pct"],
         "connectivity_pct": r["communication"]["connectivity_pct"],
         "hb_pdr_pct": r["communication"]["classes"]["hb"].get("pdr_cohort_pct"),

@@ -183,6 +183,7 @@ class ArucoGeolocator:
         self.min_side_px = min_side_px
         self.max_pnp_ray_m = max_pnp_ray_m       # None: max(1 m, 8 % of the camera height)
         self.upscale = upscale
+        self.prep = None                         # callable(image, scale) -> (gray, work); None = CPU
         self.jpeg_quality = jpeg_quality
         self.evidence_px = evidence_px
         self.mount = mount
@@ -200,10 +201,13 @@ class ArucoGeolocator:
     # ------------------------------------------------------------------ frame
     def process(self, image, pose):
         """Detect every marker in `image` taken at telemetry `pose`."""
-        gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         scale = self.upscale
-        work = gray if scale == 1.0 else cv2.resize(gray, None, fx=scale, fy=scale,
-                                                    interpolation=cv2.INTER_CUBIC)
+        if self.prep is not None:                # optional accelerated preprocessing (Jetson CUDA bench)
+            gray, work = self.prep(image, scale)
+        else:
+            gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            work = gray if scale == 1.0 else cv2.resize(gray, None, fx=scale, fy=scale,
+                                                        interpolation=cv2.INTER_CUBIC)
         corners, ids, _ = self.detector.detectMarkers(work)
         out = []
         if ids is not None:

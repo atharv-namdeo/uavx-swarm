@@ -41,7 +41,9 @@ os.environ.setdefault("UAVX_WORLD", "organiser")
 ap = argparse.ArgumentParser()
 ap.add_argument("--manifest", default="/tmp/uavsim/rescue/manifest.json")
 ap.add_argument("--duration", type=float, default=None, help="search duration (s), default config")
-ap.add_argument("--no-faults", action="store_true", help="no scripted disturbances")
+ap.add_argument("--no-faults", action="store_true", help="(default) no scripted disturbances")
+ap.add_argument("--faults", action="store_true", help="run OUR scripted test disturbances (dev only;"
+                " never for judging: the organisers inject their own)")
 ap.add_argument("--no-camera", action="store_true", help="flight test without perception")
 ap.add_argument("--panel-port", type=int, default=8765, help="operator panel (0 = off)")
 ap.add_argument("--script", default=None, help="JSON list of [t, kind, arg] disturbances (overrides config)")
@@ -285,7 +287,7 @@ def main():
         d.set_param("WPNAV_ACCEL", 250.0)
     cams = None if ARGS.no_camera else Cameras(vehicles)
     script = [tuple(e) for e in json.load(open(ARGS.script))] if ARGS.script else None
-    sim = GazeboSwarm(drones, cams, out_dir, scenario=not ARGS.no_faults, script=script)
+    sim = GazeboSwarm(drones, cams, out_dir, scenario=(ARGS.faults or script is not None) and not ARGS.no_faults, script=script)
     if ARGS.panel_port:
         from uavx.control import ControlPanel
         sim.control = ControlPanel(port=ARGS.panel_port, host="0.0.0.0").start()

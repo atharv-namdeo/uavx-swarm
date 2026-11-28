@@ -11,3 +11,5 @@ uavx_sim/results/gazebo_runs/*/detections/*.raw
 # Jetson build artefacts (export from yolov8n.pt, see tools/jetson/README.md)
 *.engine
 *.onnx
+.handoff.local
+handoff.json

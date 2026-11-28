@@ -13,6 +13,7 @@ Scale rationale:
   * 15 m/s cruise, 5 m/s climb, ~30 min endurance and 60-92 m altitude
     layers (below the 120 m ceiling) are typical of a Mavic-class airframe.
 """
+import os as _os
 
 # --- Simulation ------------------------------------------------------------
 DT = 0.064                  # step, matches Webots basicTimeStep = 64 ms
@@ -200,9 +201,11 @@ CAMERA_HFOV_DEG = float(__import__("os").environ.get("UAVX_HFOV", "90"))      # 
 MAX_DETECT_ALT = 60.0       # m; ASSUMPTION: marker not resolvable above this height. E.g. a 0.5 m
                             # marker, 1920 px sensor, 90 deg lens and >= 8 px needed gives 60 m.
                             # The organisers' marker size is not known: ask.
-DETECT_RATE_HZ = 2.0        # detector runs this often (the planned Jetson 2 Hz figure)
+DETECT_RATE_HZ = float(_os.environ.get("UAVX_DETECT_HZ", "2.0"))  # detector runs this often (planned Jetson 2 Hz;
+                            # measured 28 fps under full load on the Jetson, camera-bound at ~10 Hz)
 DETECT_P = 0.85             # per-run detection probability, marker in view (assumption)
-GEO_ERR_M = 3.0             # 1-sigma geolocation error of a detection, per axis (assumption)
+GEO_ERR_M = float(_os.environ.get("UAVX_GEOERR", "3.0"))  # 1-sigma geolocation error per axis (assumption;
+                            # measured 0.1-0.3 m hovering, ~1 m moving: docs/PERCEPTION.md)
 SWATH_OVERLAP = 0.9         # lane spacing = footprint width x this
 DET_BYTES = 12000           # detection report: position, time, 160x120 JPEG thumbnail
 DET_RETRY_S = 1.5           # an unacknowledged detection is re-sent this often
@@ -419,6 +422,11 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         # detections; capped at 0.95 per detector run (shadows, motion blur, trees).
         DETECT_CURVE = [(10.0, 0.95), (30.0, 0.95), (35.0, 0.80), (40.0, 0.0)]
         MAX_DETECT_ALT = 40.0
+        # Measured on the Jetson Orin Nano Super, 28 Nov (docs/PERCEPTION.md): the detector runs at
+        # ~28 fps under full onboard load, so the 10 Hz camera is the limit; geolocation error
+        # 0.1-0.3 m hovering, ~1 m moving. Before/after benchmark: results/bench_20261128/.
+        DETECT_RATE_HZ = float(_os.environ.get("UAVX_DETECT_HZ", "10"))
+        GEO_ERR_M = float(_os.environ.get("UAVX_GEOERR", "1.0"))
         BASE_ALT = float(_os.environ.get("UAVX_BASEALT", "25"))   # manual: 15-25 m; 22-28 m = wider swath, same detection
         ALT_STEP = float(_os.environ.get("UAVX_ALTSTEP", "0.8"))   # separation is horizontal (R_SAFE); layers only spread
         RANDOM_TARGETS = (10, 3, 30.0, 1800.0)             # 10 sites: a few at the start, the last at 30 min
@@ -437,13 +445,19 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         APRON_CONTROL = True
         RTH_MARGIN = 8.0                                   # covers waiting for the apron
         PRESUME_DEAD = "battery"
-        PRIORITY_TASKS = True
+        # Organisers (Prof. Sujit PB, 28 Nov): "There is no priority in tasks." Off; UAVX_PRIORITY=1 to test.
+        PRIORITY_TASKS = _os.environ.get("UAVX_PRIORITY", "0") == "1"
         STABLE_LANES = True
-        SHADOW_AFTER_S = float(_os.environ.get("UAVX_SHADOW", "0")) or None
-        SHADOW_MAX_S = float(_os.environ.get("UAVX_SHADOWMAX", "0")) or None
+        # Shadow search on by default (best in the 110-run benchmark; its only cost was slower
+        # priority response, and there are no priority tasks). UAVX_SHADOW=0 turns it off.
+        SHADOW_AFTER_S = float(_os.environ.get("UAVX_SHADOW", "300")) or None
+        SHADOW_MAX_S = float(_os.environ.get("UAVX_SHADOWMAX", "500")) or None
         GOSSIP = _os.environ.get("UAVX_GOSSIP", "1") == "1"
         EARLY_SWAP_S = float(_os.environ.get("UAVX_EARLYSWAP", "0")) or None
         SEARCH_SPARES = int(_os.environ.get("UAVX_SPARES", "1"))
+        # Battery swaps are allowed with "a realistic swap time" (organisers, 28 Nov). 120 s: land and
+        # disarm, a person swaps the pack, power-up, GPS/EKF re-lock and pre-arm checks.
+        SWAP_TIME = float(_os.environ.get("UAVX_SWAP", "120"))
         CHECKIN_S = float(_os.environ["UAVX_CHECKIN"]) if _os.environ.get("UAVX_CHECKIN") else None
         RELIEF_AHEAD = _os.environ.get("UAVX_RELIEF", "1") == "1"
         RELIEF_LEAD_S = float(_os.environ.get("UAVX_RELIEFLEAD", "30"))

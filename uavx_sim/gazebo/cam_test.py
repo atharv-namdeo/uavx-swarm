@@ -57,6 +57,8 @@ def main():
     ap.add_argument("--alts", default="15,20,25,30")
     ap.add_argument("--frames", type=int, default=30)
     ap.add_argument("--passes", default="20,25,28")
+    ap.add_argument("--save", type=int, default=3, help="frames saved per altitude for the Jetson replay")
+    ap.add_argument("--out", default="/ace/results/gazebo_frames")
     a = ap.parse_args()
     man = json.load(open("/tmp/uavsim/rescue/manifest.json"))
     v = man["vehicles"][0]
@@ -86,7 +88,7 @@ def main():
     d.gimbal_down()
     d.set_speed(10.0)
     geo = ArucoGeolocator()
-    out_dir = "/ace/results/gazebo_frames"
+    out_dir = a.out
     os.makedirs(out_dir, exist_ok=True)
     rows = []
     for alt in alts:
@@ -111,7 +113,7 @@ def main():
                 seen += 1
                 n_, e_, _ = dets[0].pos
                 errs.append(math.hypot(e_ - px, n_ - py))
-            if n <= 3:
+            if n <= a.save:
                 cv2.imwrite(f"{out_dir}/m{mid}_alt{int(alt)}_{n}.png", img)
                 rows.append({"alt": alt, "frame": n, "t": f[0], "pos_enu": d.pos, "att": d.att,
                              "file": f"m{mid}_alt{int(alt)}_{n}.png"})

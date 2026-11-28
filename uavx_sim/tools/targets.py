@@ -34,6 +34,9 @@ def summ(path):
         "unsafe": sum(r["controller_episodes"] + r["collisions"] for r in R),
         "depleted": sum(r["battery_depletions"] for r in R),
         "min_sep": min(r["min_separation_m"] for r in R),
+        "send_to_gcs": m([r["send_to_gcs_mean_s"] for r in R if r.get("send_to_gcs_mean_s") is not None]),
+        "within10_send": (f"{sum(r.get('within_10s_of_send') or 0 for r in R)}/{sum(r['reported'] for r in R)}"
+                          if any("within_10s_of_send" in r for r in R) else None),
     }
 
 

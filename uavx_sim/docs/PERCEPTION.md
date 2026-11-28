@@ -24,6 +24,9 @@ height 0.2 m, attitude 0.7 deg, gimbal 0.5 deg), with lighting changes, motion b
 so the main table has no marker occlusion. 100 marker frames and 20 empty frames per
 altitude. **Synthetic frames are easier than Gazebo or real imagery: treat these as an
 upper bound until the same test runs on recorded Gazebo frames.**
+That test has now been run (see "Jetson results on recorded Gazebo frames" below). On real Gazebo frames,
+ArUco alone gets 87 % at 25 m and 0 % at 30-35 m, so the 25-30 m rows of this table are optimistic
+for plain ArUco. With the small-marker decoder (the default) recall is 100 % at every altitude.
 
 | Altitude | Marker px | Recall | Wrong id | False detections | Position error median / p95 / max (m) | Organiser's table |
 |---|---|---|---|---|---|---|
@@ -103,26 +106,75 @@ TensorRT 11 has no `--fp16` build flag, so FP16 needs an FP16 ONNX file (made wi
 Code: `~/Downloads/PROJECTS/jetson_cam` (`infer_server.py`, `cam_client.py`, `common.py`), not yet in this repo.
 Logs: `results/jetson/`.
 
-## Pending on the Jetson (owed under the approved budget line)
+## Jetson results on recorded Gazebo frames (28 Nov 2026)
+
+Data: 500 camera frames + telemetry recorded in the organisers' Gazebo world (`gazebo/cam_test.py --save 100`),
+100 per altitude hovering over marker 4 at 15 / 20 / 25 / 30 / 35 m, in `results/gazebo_frames_100/`.
+Replayed through the onboard detector with `tools/jetson/replay.py`. Jetson: JetPack 7.2.2, 25 W mode,
+OpenCV 4.14.0 built on the board (`tools/jetson/build_opencv_cuda.sh`).
+
+| Detector | Recall 15 / 20 / 25 / 30 / 35 m | Wrong id | Error median (m) | Jetson p50 / p99 (ms) |
+|---|---|---|---|---|
+| ArUco only | 100 / 100 / 87 / 0 / 0 | 0 | 0.04-0.07 | 11.7 / 14.2 |
+| **ArUco + small-marker decoder (default)** | **100 / 100 / 100 / 100 / 100** | **0** | **0.04 / 0.05 / 0.07 / 0.07 / 0.10** | **23.1 / 26.8** |
+| ArUco 2x upscale | 100 / 96 / 46 / 1 / 10 | 0 | 0.02-0.04 | 24.7 / 30.1 |
+| ArUco + decoder, 2x upscale | 100 / 100 / 100 / 100 / 100 | 0 | 0.02-0.10 | 35.4 / 40.8 |
+
+Laptop (Ryzen 7 8745HX), same frames: default detector 6.6 ms p50.
+Files: `results/jetson/replay_jetson_500f_20261128.json`, `replay_laptop_500f_20261128.json`.
+
+**Under full onboard load.** The detector ran together with YOLOv8n (TensorRT FP16, GPU) and the swarm
+agent/comms/GCS loop (the whole 8-drone sim in one process, a worst case for one drone), with `tegrastats`
+every 500 ms (`tools/jetson/load_test.sh`, `WITH_YOLO=1 WITH_AGENT=1`):
+default detector **29.4 ms p50 / 35.6 ms p99** (about 34 fps); RAM 2.0 GB mean, 2.1 GB max of 7.5 GB;
+CPU 83 % mean; GPU 98 %; board power 19.2 W mean, 19.6 W max; junction 63 C mean, 67 C max
+(`results/jetson/tegrastats_20261128T110253.log`). The 10 Hz camera gives 100 ms per frame, so the
+detector uses about a third of the budget at p99 under full load.
+
+**Power modes** (detector + YOLO on the GPU, `tools/jetson/power_sweep.sh`, 15-frame set):
+
+| Mode | Detector p50 / p99 (ms) | Power mean / max (W) | Max temp (C) |
+|---|---|---|---|
+| 15W | 17.9 / 22.1 | 12.8 / 14.0 | 52 |
+| 25W | 19.1 / 23.5 | 17.7 / 19.5 | 58 |
+| MAXN_SUPER | 15.9 / 20.2 | 19.8 / 21.9 | 61 |
+| MAXN_SUPER + jetson_clocks | 15.9 / 20.5 | 20.1 / 21.9 | 63 |
+
+Even 15 W keeps the detector within a quarter of the frame budget; `jetson_clocks` adds nothing.
+
+**CPU vs CUDA (benchmark B)** (`replay.py --cuda`, 15-frame set): moving colour conversion and upscaling
+to the GPU is **2-7 ms slower** in every variant (default detector 18.3 ms CPU vs 20.4 ms CUDA), because
+the copy to and from the GPU costs more than it saves; OpenCV has no CUDA ArUco. Keep ArUco on the CPU and
+the GPU for neural models: YOLOv8n TensorRT FP16 4.2 ms (trtexec), FP32 7.9 ms, ONNX Runtime CPU 125 ms.
+The OpenCV 4.14 build is also about 26 % faster on the CPU than the 4.11 pip wheel (18.3 vs 24.7 ms).
+
+**Simulator values replaced** (organiser world, `config.py`): `DETECT_RATE_HZ` 2 -> 10 Hz (the camera,
+not the Jetson, is the limit) and `GEO_ERR_M` 3.0 -> 1.0 m (0.04-0.10 m hovering, about 1 m moving).
+`DETECT_CURVE` was already the Gazebo-measured table and is confirmed. The 110-run organiser benchmark on the
+same seeds: 110/110 pass and 1100/1100 sites reported both before and after; spawn-to-GCS 290.8 -> 290.4 s,
+priority response 422 -> 404 s (`results/bench_20261128/`). Detection is not the bottleneck; carrying the
+reports back to the GCS over a 50 m radio is.
+
+### Budget commitments
 
 | Budget commitment | Status |
 |---|---|
-| ArUco detection and geolocation pipeline running on the Jetson | **Done** on synthetic frames (CPU) |
-| ...using recorded Gazebo camera frames and vehicle telemetry | **Pending.** Record a ROS 2 bag (`/<drone>/gimbal_cam/image_raw` + `LOCAL_POSITION_NED` + `ATTITUDE`) at 15 / 20 / 25 / 30 / 50 m from the organisers' sim, then replay it on the Jetson |
-| ...alongside tracking, timestamped target reporting and the swarm-agent / communication processes | **Pending.** Run `MarkerTracker`, the report path and the agent / comms loop at the same time as detection |
-| Compare CPU and CUDA / TensorRT inference | **Partly done.** ArUco runs on the CPU only. YOLOv8n has CPU vs TensorRT FP32 / FP16 numbers. Pending: CUDA-assisted ArUco preprocessing, which needs OpenCV built with CUDA (the JetPack OpenCV 4.6 has none) |
-| Record latency, throughput, detection quality **and memory use under concurrent load** | **Partly done.** Latency (mean, p95), throughput and quality are recorded. Pending: p99, memory, CPU / GPU load, power and temperature (`tegrastats`), all under concurrent load |
-| Person-detection model (supplementary) | **Done.** YOLOv8n with TensorRT FP16 / FP32 and an ONNX Runtime CPU baseline |
-| RESULT: measured latency and error replace the assumed simulator values (2 Hz, 0.85 recall, 3 m), then re-run the benchmark | **Pending.** Needs the Gazebo-frame numbers first, then update `DETECT_RATE_HZ`, `GEO_ERR_M` (and `DETECT_CURVE` if justified) and re-run `version_stats.py` and the stage 2 benchmark |
-| DELIVERABLES by 02 Dec: scripts, logs, findings note, updated simulator results | **Partly done.** Logs are in `results/jetson/` and this section is the start of the note. Pending: move the benchmark scripts into `tools/`, add a Jetson replay script for the bag, update the simulator results |
-| Final judging remains runnable without the Jetson | Holds: nothing in the simulator depends on the Jetson |
+| ArUco detection and geolocation pipeline on the Jetson | **Done** |
+| ...using recorded Gazebo camera frames and vehicle telemetry | **Done**: 500 frames, 15-35 m |
+| ...alongside tracking, timestamped target reporting and the swarm-agent / communication processes | **Done**: full-load run above |
+| Compare CPU and CUDA / TensorRT inference | **Done**: benchmark B and YOLOv8n CPU / FP32 / FP16 |
+| Latency, throughput, detection quality and memory use under concurrent load | **Done**: p50 / p95 / p99, fps, recall, error, RAM, CPU, GPU, power, temperature |
+| Person-detection model (supplementary) | **Done** |
+| Measured values replace the assumed simulator values, benchmark re-run | **Done** |
+| Deliverables: scripts, logs, findings note, updated simulator results | **Done**: `tools/jetson/`, `results/jetson/`, this section, `results/bench_20261128/` |
+| Final judging remains runnable without the Jetson | Holds |
 
-Also worth doing: the full-length 2x-upscale run; `sudo jetson_clocks` and the 15 W mode to bound the
-latency; and the ESP32-to-Jetson serial link (TEAM_PLAN, Adhvik).
+Not covered: real (non-simulated) camera imagery; a moving-camera Gazebo recording with the same
+100-frame depth (earlier flyovers gave about 1 m error from frame/telemetry timing); the ESP32 link from
+the Jetson (`tools/jetson/esp_bridge.py` is written, untested without a board on the Jetson).
 
 ## Not yet done
 
 - Real calibration (intrinsics, distortion, extrinsics) and confirmation that 115 deg is the horizontal FOV.
-- The same benchmark on recorded Gazebo frames with ground truth, with tree occlusion, shadows and aliasing.
-- The rest of the Jetson benchmark: see "Pending on the Jetson" above.
+- Recorded Gazebo frames with tree occlusion (the organisers never place a marker under canopy).
 - The marker-id to site-category mapping (to be obtained from the organisers).

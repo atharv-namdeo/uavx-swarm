@@ -467,6 +467,7 @@ class SwarmSim:
             radios.add(GCS_ID)
         no_fwd = {u.id for u in self.uavs if not u.forwarding}
         self.net.update(self.positions(), radios, no_fwd)
+        self._mark_send_start(now)
         self.channel.set_radios(radios)
 
         self._detect(now, dt)
@@ -891,6 +892,18 @@ class SwarmSim:
         return {"area_covered_pct": _r(100.0 * len(self.cover) / total, 1),
                 "mean_age_s": _r(sum(ages) / len(ages), 1)}
 
+    def _mark_send_start(self, now):
+        """Organisers' 10 s rule (28 Nov): the clock starts "once you detect the POI and decide
+        to send the information to base station". Observer stamp t_send: the first time after
+        detection that a UAV holding the record has a radio route to the GCS (it can send)."""
+        for pid, s in self.search.items():
+            if s["t_detect"] is None or s.get("t_send") is not None:
+                continue
+            for u in self.uavs:
+                if pid in u.det and u.radio_ok and u.id in self.net.hops:
+                    s["t_send"] = now
+                    break
+
     def _search_results(self):
         """Per-target search outcome (observer truth vs what the GCS received).
 
@@ -900,6 +913,7 @@ class SwarmSim:
                          time, i.e. one shared clock (Q29).
         """
         rows, d2g, s2d, within, errs = {}, [], [], 0, []
+        s2g, within_send = [], 0
         dets = getattr(self.gcs, "detections", {})
         for pid, s in self.search.items():
             g = dets.get(pid)
@@ -908,10 +922,15 @@ class SwarmSim:
                    "reported_s": _r(tg),
                    "spawn_to_detect_s": _r(td - s["spawn"]) if td is not None else None,
                    "detect_to_gcs_s": _r(tg - td) if tg is not None and td is not None else None,
+                   "send_to_gcs_s": (_r(tg - max(s["t_send"], td)) if tg is not None and td is not None
+                                     and s.get("t_send") is not None else None),
                    "geolocation_error_m": _r(s["err"], 2) if s["err"] is not None else None}
             if row["detect_to_gcs_s"] is not None:
                 d2g.append(row["detect_to_gcs_s"])
                 within += row["detect_to_gcs_s"] <= C.DEADLINE["det"]
+            if row["send_to_gcs_s"] is not None:
+                s2g.append(row["send_to_gcs_s"])
+                within_send += row["send_to_gcs_s"] <= C.DEADLINE["det"]
             if row["spawn_to_detect_s"] is not None:
                 s2d.append(row["spawn_to_detect_s"])
             if s["err"] is not None:
@@ -927,6 +946,10 @@ class SwarmSim:
                                   "max": _r(max(s2d)) if s2d else None},
             "detect_to_gcs_s": {"mean": _r(sum(d2g) / len(d2g)) if d2g else None,
                                 "max": _r(max(d2g)) if d2g else None},
+            "send_to_gcs_s": {"mean": _r(sum(s2g) / len(s2g)) if s2g else None,
+                              "max": _r(max(s2g)) if s2g else None,
+                              "definition": "first moment a UAV holding the record has a route to the GCS -> report at GCS"},
+            "reported_within_10s_of_send": within_send,
             "mean_geolocation_error_m": _r(sum(errs) / len(errs), 2) if errs else None,
             "coverage": self._coverage(),
             "assumptions": {"camera_hfov_deg": C.CAMERA_HFOV_DEG, "detect_p": C.DETECT_P,

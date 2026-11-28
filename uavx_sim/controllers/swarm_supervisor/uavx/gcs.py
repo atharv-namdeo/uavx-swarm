@@ -1152,7 +1152,8 @@ class SearchStation(GroundStation):
                 self.log(f"GCS: high-priority region {pid} -> UAV{uid}")
                 k = self.known[uid]
                 d = math.hypot(k["pos"][0] - p["x"], k["pos"][1] - p["y"])
-                dl[pid] = now + 2.0 * d / C.CRUISE_SPEED + C.BASE_ALT / C.CLIMB_SPEED + C.SURVEY_TIME + C.PRIORITY_DEADLINE
+                if C.PRIORITY_DEADLINE:
+                    dl[pid] = now + 2.0 * d / C.CRUISE_SPEED + C.BASE_ALT / C.CLIMB_SPEED + C.SURVEY_TIME + C.PRIORITY_DEADLINE
             self.responder[pid] = uid
             out[uid] = pid
         return out

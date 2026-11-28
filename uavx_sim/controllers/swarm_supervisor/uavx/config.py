@@ -259,6 +259,8 @@ RELIEF_SEEK_S = 400.0       # a relieving UAV circulates against the owner at mo
 RELIEVED_RETASKABLE = False # a relieved searcher flies home on a HOME task (re-taskable, e.g. for a
                             # priority region) instead of in RTH, which ignores every new task
 HOME_LISTEN_S = 10.0        # RELIEVED_RETASKABLE: s a relieved UAV listens at the mule slot before landing
+PRIORITY_DEADLINE = None    # s of slack: a priority region not delivered by (expected round trip + this)
+                            # goes to a second UAV as well (its first responder may have failed silently)
 ROT_KEEP = 0                # rotation never takes the last ROT_KEEP standbys (kept for priority / failures)
 ROT_GAP_S = 0.0             # s between rotation reliefs
 RELIEF_LEAD_S = 30.0        # RELIEF_AHEAD: s of slack on top of the standby's flight time to the strips
@@ -454,6 +456,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         # far-strip searchers (out of contact most of the time by design) on ~1 km check-in trips
         # several times per sortie; battery RTH and the GCS battery bound already cover a lost link.
         LOST_LINK_ABORT = float(_os.environ.get("UAVX_ABORT", "300"))
+        PRIORITY_DEADLINE = float(_os.environ.get("UAVX_PDEADLINE", "0")) or None
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

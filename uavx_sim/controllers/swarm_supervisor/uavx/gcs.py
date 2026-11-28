@@ -1125,9 +1125,13 @@ class SearchStation(GroundStation):
             uid = self.responder.get(pid)
             kt = self.known.get(uid, {}).get("task") if uid is not None else None
             took_it = bool(kt and kt[0] == A.SURVEY and kt[2] == pid)
-            if uid is not None and (uid not in alive or uid in out
-                                    or self.known.get(uid, {}).get("status") in (A.RTH, A.SERVICE)
+            dl = self.__dict__.setdefault("resp_deadline", {})
+            overdue = uid is not None and C.PRIORITY_DEADLINE and now > dl.get(pid, 1e18)
+            if uid is not None and (uid not in alive or uid in out or overdue
+                                    or self.known.get(uid, {}).get("status") in (A.RTH, A.SERVICE, A.EMERGENCY, A.FAILED)
                                     or (uid not in usable and not took_it)):
+                if overdue:
+                    self.__dict__.setdefault("resp_skip", {}).setdefault(pid, set()).add(uid)
                 # out of contact before its heartbeat showed the task: it may never get it
                 self.log(f"GCS: responder UAV{uid} for {pid} unavailable -> reassigning")
                 self.responder.pop(pid, None)
@@ -1136,7 +1140,7 @@ class SearchStation(GroundStation):
                 cands = []
                 for v in usable:
                     k = self.known[v]
-                    if v in out or v in self.relays:
+                    if v in out or v in self.relays or v in getattr(self, "resp_skip", {}).get(pid, ()):
                         continue
                     need = A.energy_for_slot(v, k["pos"], (p["x"], p["y"]), C.BASE_ALT)
                     if k["battery"] - need >= 0.0:
@@ -1146,6 +1150,9 @@ class SearchStation(GroundStation):
                     continue                    # retry next plan cycle (a UAV will come in range)
                 uid = min(cands)[-1]
                 self.log(f"GCS: high-priority region {pid} -> UAV{uid}")
+                k = self.known[uid]
+                d = math.hypot(k["pos"][0] - p["x"], k["pos"][1] - p["y"])
+                dl[pid] = now + 2.0 * d / C.CRUISE_SPEED + C.BASE_ALT / C.CLIMB_SPEED + C.SURVEY_TIME + C.PRIORITY_DEADLINE
             self.responder[pid] = uid
             out[uid] = pid
         return out

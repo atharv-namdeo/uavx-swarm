@@ -913,6 +913,16 @@ class SearchStation(GroundStation):
                 self._set_task(uid, (A.SEARCH, None, ("S", lane, n)), ("SEARCH", lane), now)
             else:
                 self._set_task(uid, (A.HOME, None, None), ("HOME",), now)
+        if C.STABLE_LANES and C.SPAN_PUSH:
+            # a searcher out of contact whose strips changed (a neighbour's strips merged in)
+            # gets the new span in its task now, so the first command it hears carries it:
+            # a mule acked at the slot turns straight back out of range, often before the GCS
+            # has planned with its heartbeat, and then sweeps the old span until the next trip
+            for uid, lane in self.lane_of.items():
+                t = self.tasks.get(uid)
+                if (uid not in usable and t is not None and t[0] == A.SEARCH and t[2] is not None
+                        and len(t[2]) == 3 and t[2][1:] != (lane, n)):
+                    self._set_task(uid, (A.SEARCH, None, ("S", lane, n)), ("SEARCH", lane), now)
 
     def _update_spans(self, alive, now=0.0):
         """Stable lane partition (STABLE_LANES): the area keeps NUM_UAVS fixed

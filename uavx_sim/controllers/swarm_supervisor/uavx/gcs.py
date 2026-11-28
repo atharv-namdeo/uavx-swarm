@@ -971,6 +971,8 @@ class SearchStation(GroundStation):
             reported = bool(r and len(r[0]) >= 5 and r[0][3] == u and r[0][4] == until)
             if (u not in self.lane_of or (k and not k["lost"]) or (kv and kv["status"] in (A.RTH, A.SERVICE))
                     or reported or (until is not None and now > until + 5.0)):
+                if C.SHADOW_MET_ALIVE and reported and r[1] == "met":
+                    self.__dict__.setdefault("alive_at", {})[u] = now   # the shadow met it: alive then
                 del shadow[v]                     # owner heard again / reassigned, shadow went home or ended
                 self.shadow_until.pop(v, None)
                 if u in self.lane_of and k and not k["lost"]:
@@ -988,7 +990,11 @@ class SearchStation(GroundStation):
                 self.lane_of[v] = self.lane_of.pop(u)
                 self.log(f"GCS: UAV{u} presumed lost -> standby UAV{v} takes strips {sp[0]}-{sp[1]}")
         if C.SHADOW_AFTER_S:
-            silent = sorted((now - self.known[u]["last_seen"], u) for u in self.lane_of
+            met = getattr(self, "alive_at", {}) if C.SHADOW_MET_ALIVE else {}
+            # silence counted from the last sign of life: heard by the GCS, or met by a shadow (else
+            # a searcher a shadow already found alive stays the longest silent and is shadowed
+            # again, while a dead one waits for its battery bound; double_failure seed 33)
+            silent = sorted((now - max(self.known[u]["last_seen"], met.get(u, -1e9)), u) for u in self.lane_of
                             if u in self.known and self.known[u]["lost"] and u not in shadow.values()
                             and self.known[u]["status"] == A.ACTIVE)
             waiting = any(p["delivered"] is None and p["prio"] > 1 and pid not in self.detections

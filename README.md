@@ -9,27 +9,38 @@ swarm code runs in two places:
 - our fast Python simulator, for 110-run benchmarks;
 - the organisers' Gazebo + ArduPilot SITL world (`uavx_sim/gazebo/`), with real flight and real cameras.
 
-## Where things stand (27 Nov 2026)
+## Where things stand (29 Nov 2026)
 
-| | Result |
+`main` = the merged version: the team's final-submission rules (organisers' 28 Nov answers: no priority tasks,
+120 s battery swap, Jetson-measured detector, 10 s rule from send) plus our swarm fixes. Full numbers, every fix,
+every rejected idea and the known limits: **`uavx_sim/docs/SWARM_FINAL.md`**.
+
+| Test (Python sim, organiser world, 10 trouble categories) | Final-submission version | **This version** |
+|---|---|---|
+| 40 worlds × 10 categories (400 runs), passing every check | 369 | **391** |
+| 40 brand-new worlds, never used for tuning (400 runs) | 366 | **390** |
+| params.yaml changed (R_COMM 30/40/100, R_SAFE 30, battery 15/30 min; 100 runs each) | 48–96 | **97–100** |
+| Site appears → report at the GCS (mean) | ~303 s | **~250 s** |
+| Closest approach between two UAVs (R_SAFE 20 m) | ~10 m | **22.9 m**, 0 safety violations |
+
+| Other | Result |
 |---|---|
-| Organiser test categories, Python sim, 110 runs | **96/110 pass, 1086/1100 sites found, 0 safety violations** (`uavx_sim/docs/ORGANISER_CATEGORIES.md`) |
-| Gazebo, 1 drone | take-off, waypoint, landing **0.01 m** from the pad |
-| Gazebo, camera | markers detected in **30/30 frames at 15–30 m**, 0.1 m error, 0 false detections (small-marker decoder) |
-| Gazebo, 2 drones | marker found and reported, **0.33 m** from truth; both landed on their pads |
-| Gazebo, 3-drone fault drill | power-off, outside force-disarm, blackout, priority region: all handled (`uavx_sim/docs/GAZEBO.md`) |
-| Gazebo, full 8-drone mission | **not yet completed** (one run was cut off at 772 s by a machine shutdown) |
-| Jetson Orin Nano Super | 87 tests pass; ArUco 19 ms per frame (CPU); YOLOv8n TensorRT FP16 17 ms (`uavx_sim/docs/PERCEPTION.md`) |
+| Gazebo bridge without Gazebo (`gazebo/fake_sitl_run.py`) | full client flies 8 fake ArduCopters: launch, search, hard failure, GCS blackout, all landed |
+| Gazebo, 1–3 drones (25–27 Nov) | flight, camera detection (30/30 frames, 0.1 m error), fault drill (`uavx_sim/docs/GAZEBO.md`) |
+| Gazebo, full 8-drone mission | **not yet completed** in the real sim |
+| Jetson Orin Nano Super | ArUco 19 ms per frame (CPU); YOLOv8n TensorRT FP16 17 ms (`uavx_sim/docs/PERCEPTION.md`) |
+| Unit tests | 87 pass |
 
 ## Documents
 
 | Document | What it covers |
 |---|---|
-| `uavx_sim/docs/ORGANISER_CATEGORIES.md` | The 11 disturbance categories, pass rules, results, every design change and the configuration sweep |
+| `uavx_sim/docs/SWARM_FINAL.md` | **Start here.** Final configuration vs the final-submission version: results, fixes, rejected ideas, stress tests, known limits |
 | `uavx_sim/docs/GAZEBO.md` | Running the swarm in the organisers' Gazebo sim; flight, camera and fault-drill results |
 | `uavx_sim/docs/ORGANISER_ENV.md` | Setting up the organisers' Docker image (and the GPU fix: RTF 0.03 → 0.26) |
 | `uavx_sim/docs/PERCEPTION.md` | ArUco detection and geolocation; Jetson measurements |
-| `uavx_sim/docs/UBUNTU_TODO.md` | The work plan to submission |
+| `uavx_sim/docs/UBUNTU_TODO.md` | The work plan to submission, open organiser questions, submission checklist |
+| `uavx_sim/docs/ORGANISER_CATEGORIES.md`, `SWARM_RESULTS_28NOV.md` | Earlier category results and design history |
 | `uavx_sim/docs/VERSIONS.md`, `ARCHITECTURE.md`, `METRICS.md` | Earlier versions, architecture, metric definitions |
 
 ## Quick start (Python simulator, no Gazebo needed)
@@ -37,30 +48,42 @@ swarm code runs in two places:
 ```bash
 cd uavx_sim
 python3 -m pip install -r requirements.txt
-python3 -m unittest discover -s tests                     # 87 tests, must say OK
-UAVX_JOBS=8 python3 tools/org_categories.py --seeds 10    # the 110-run category benchmark, about 2 min
-UAVX_RCOMM=100 python3 tools/org_categories.py --seeds 10 # the 100 m radio case
+python3 -m unittest discover -s tests                         # 87 tests, must say OK
+UAVX_JOBS=8 python3 tools/org_categories.py --seeds 20        # 200-run category benchmark (seeds 0-19)
+python3 tools/org_categories.py --seeds 20 --seed0 20 --tag holdout
+python3 tools/targets.py results/org_categories.json results/org_categories_holdout.json
+UAVX_RCOMM=30 python3 tools/org_categories.py --seeds 10 --seed0 40 --tag rc30   # a stress condition
+python3 tools/fuzz_params.py --cases 100 --jobs 4             # robustness sweep: random params.yaml values
+python3 gazebo/fake_sitl_run.py --duration 300 --rate 10      # the Gazebo client against fake ArduCopters
 ```
 
 `org_categories.py` sets the organiser profile itself. For your own scripts, set
-`UAVX_PROFILE=stage2 UAVX_WORLD=organiser`. Then these environment variables override the defaults:
+`UAVX_PROFILE=stage2 UAVX_WORLD=organiser`. The judges' parameters (R_SAFE, R_COMM, T_MAX_BATTERY) are read from
+`uavx_sim/params.yaml`, or from the file `$UAVX_PARAMS` points to; `UAVX_RCOMM` / `UAVX_RSAFE` override them.
 
-| Variable | Sets | Default |
+Every behaviour has a switch (environment variable), so any fix can be turned off and the same seeds re-run.
+Current defaults (organiser profile, `config.py`):
+
+| Variable | What it does | Default |
 |---|---|---|
-| `UAVX_N` | fleet size | 8 |
-| `UAVX_SPARES` | standby UAVs | 1 |
-| `UAVX_RCOMM` | radio range (m) | from `params.yaml` |
-| `UAVX_RSAFE` | separation (m) | from `params.yaml` |
-| `UAVX_BASEALT` | search altitude (m) | 22 |
+| `UAVX_N`, `UAVX_SPARES` | fleet size, standby UAVs | 8, 1 |
+| `UAVX_BASEALT` | search altitude (m): 2 passes per strip | 25 |
 | `UAVX_DURATION` | search time (s) | 2500 |
-| `UAVX_EARLYSWAP` | early battery-swap window (s) | 250 |
-| `UAVX_SHADOW` | silence before the standby shadows a searcher (s) | off |
-| `UAVX_SHADOWMAX` | how long a shadow may last (s) | off |
-| `UAVX_GOSSIP` | drones share undelivered detections | see `config.py` |
-| `UAVX_JOBS` | parallel benchmark workers | |
-
-The judges' parameters (R_SAFE, R_COMM, T_MAX_BATTERY) are read from `uavx_sim/params.yaml`, or
-from the file `$UAVX_PARAMS` points to.
+| `UAVX_SWAP` | battery swap time on the pad (s) | 120 |
+| `UAVX_PRIORITY` | priority tasks (organisers: none) | 0 |
+| `UAVX_ABORT` | lost-link return after this much silence (s) | 900 |
+| `UAVX_MULEFIX`, `UAVX_MULEADAPT` | delivery slots in radio range; closer and lower when R_COMM is short | 1, 1 |
+| `UAVX_EARLYSWAP` | whole-fleet early battery swap | 0 (off) |
+| `UAVX_RELIEF`, `UAVX_CIRC` | standby takes a strip over in the air; sweeps against the owner's direction | 1, 1 |
+| `UAVX_SHADOW`, `UAVX_SHADOWMAX` | standby shadows a searcher silent this long (s), for at most (s) | 300, 500 |
+| `UAVX_SPANPUSH` | a merged span goes into the neighbour's next command at once | 1 |
+| `UAVX_IFLOST` | searchers are told in advance which overdue neighbour's strips to take, and when | 2 |
+| `UAVX_EMSEP` | R_SAFE kept around a failsafe descent, from above too | 1 |
+| `UAVX_DEAF` | GCS radio-down time does not count toward presuming a UAV lost | 1 |
+| `UAVX_AVOIDGUARD`, `UAVX_VSEP` | safety nets: no push or climb/descent toward a UAV already inside R_SAFE + 1.5 m | 2, 1 |
+| `UAVX_GOSSIP` | UAVs in reach swap undelivered detections | 1 |
+| `UAVX_RESUME`, `UAVX_METALIVE`, `UAVX_CREDIT`, `UAVX_SPANGOSSIP`, `UAVX_MULEDEFER`, `UAVX_LINGER` | tried and rejected (see `SWARM_FINAL.md`) | off |
+| `UAVX_JOBS` | parallel benchmark workers | CPUs − 1 |
 
 ## Gazebo (organisers' sim)
 
@@ -72,6 +95,11 @@ See `uavx_sim/docs/GAZEBO.md`. In short:
 4. The operator panel is at http://localhost:8765.
 
 The client uses only the manifest, each drone's own MAVLink telemetry and its camera (fair-play rules).
+It runs no scripted faults unless `--faults` or `--script` is given (the organisers inject their own).
+
+Before a long Gazebo session, `python3 uavx_sim/gazebo/fake_sitl_run.py` runs the same client against eight fake
+ArduCopters in about a minute (no Gazebo, no ArduPilot). It caught a start-up crash on 29 Nov: the client's import
+path let `controllers/swarm_supervisor/perception.py` hide the `perception/` package (fixed).
 
 ## Layout
 
@@ -79,8 +107,9 @@ The client uses only the manifest, each drone's own MAVLink telemetry and its ca
 uavx_sim/
   controllers/swarm_supervisor/uavx/   swarm core: config, agent (onboard), gcs (planner), comms, sim, metrics, control panel
   perception/                          ArUco geolocator + small-marker decoder
-  gazebo/                              swarm_client (Gazebo/ArduPilot), mav (MAVLink drone), fly/cam/fault-drill tools
-  tools/                               benchmarks (org_categories, version_stats, perception_eval), jetson/ scripts
+  gazebo/                              swarm_client (Gazebo/ArduPilot), mav (MAVLink drone), fly/cam/fault-drill tools,
+                                       fake_sitl_run.py + fake_sitl/ (no-Gazebo smoke test of the client)
+  tools/                               benchmarks (org_categories, targets, fuzz_params, version_stats, perception_eval), jetson/ scripts
   tests/                               87 unit tests
   results/                             benchmark outputs, Gazebo run logs and frames, Jetson logs
   docs/                                everything above

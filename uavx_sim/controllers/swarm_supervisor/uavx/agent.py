@@ -816,12 +816,14 @@ class Uav:
                 self.pos[0], self.pos[1] = nx, ny
         # Collision-avoidance nudge (normally zero thanks to altitude layers).
         ax, ay = self.avoid[0] * dt, self.avoid[1] * dt
-        if C.AVOID_GUARD and self.sep_from:
+        guard = (self.sep_from if C.AVOID_GUARD == 1 else
+                 getattr(self, "sep_close", []) if C.AVOID_GUARD == 2 else [])
+        if guard:
             # the pushes from several neighbours add up; their sum must not close in on any UAV
             # inside R_SAFE + margin (crowd at the GCS, R_COMM 40 combined seed 44: one UAV pinned at
             # the geofence, another pushed onto it by its other neighbours, 18.9 m)
             for _ in range(2):
-                for cx, cy in self.sep_from:
+                for cx, cy in guard:
                     px, py = cx - self.pos[0], cy - self.pos[1]
                     pp = px * px + py * py
                     dot = ax * px + ay * py

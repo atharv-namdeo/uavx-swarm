@@ -624,6 +624,7 @@ class SwarmSim:
             u.back_off = False
             u.clear_of = []
             u.sep_from = []
+            u.sep_close = []                  # sep_from partners already inside R_SAFE + AVOID_GUARD_M (3-D)
             u.keepout = [(e.pos[0], e.pos[1]) for e in falling if e is not u and (
                 e.radio_ok and u.id in self.net.links.get(e.id, {})
                 or math.dist(e.pos, u.pos) < 60.0)]
@@ -680,6 +681,9 @@ class SwarmSim:
                     # pass each other starboard to starboard, no deadlock).
                     a.sep_from.append((b.pos[0], b.pos[1]))
                     b.sep_from.append((a.pos[0], a.pos[1]))
+                    if math.dist(a.pos, b.pos) < C.R_SAFE + C.AVOID_GUARD_M:
+                        a.sep_close.append((b.pos[0], b.pos[1]))
+                        b.sep_close.append((a.pos[0], a.pos[1]))
                     ux, uy = _away(dx, dy, h, a.id)          # unit vector b -> a
                     side = 3.0
                     out = 1.0 + 4.0 * max(0.0, C.R_SAFE + 12.0 - h) / 12.0   # and apart: the gap only grows
@@ -693,6 +697,8 @@ class SwarmSim:
                         ux, uy = _away(ot.pos[0] - ow.pos[0], ot.pos[1] - ow.pos[1], h, ot.id)
                         ot.avoid = (ot.avoid[0] + ux * 4.0, ot.avoid[1] + uy * 4.0)
                         ot.sep_from.append((ow.pos[0], ow.pos[1]))
+                        if C.R_SAFE and math.dist(ot.pos, ow.pos) < C.R_SAFE + C.AVOID_GUARD_M:
+                            ot.sep_close.append((ow.pos[0], ow.pos[1]))
                     continue
                 if d < C.MIN_SEPARATION:
                     ux, uy = _away(dx, dy, h, a.id)

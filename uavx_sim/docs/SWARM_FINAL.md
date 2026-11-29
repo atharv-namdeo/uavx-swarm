@@ -62,6 +62,7 @@ runs whose timing moved with the GCS radio-down fix, none changing pass/fail). B
 | Other UAVs kept clear of a failsafe descent only from below: one cruising above a falling UAV could pass its column at 16–18 m (seen in two variant runs; 20.2 m in the defaults). | A UAV within R_SAFE vertically of a failsafe descent, above or below, keeps R_SAFE + margin horizontally and side-steps round it. Same 400 outcomes; closest approach 20.2 → 22.9 m. | `UAVX_EMSEP=1` |
 | With no standby left, a silent searcher's strips went to a neighbour only when the GCS presumed it lost (its battery bound), and the neighbour was usually out of range by then: it swept its old strip for up to ~15 min more (double_failure seed 11: the neighbour launched 46 s before the presumption and missed two sites). | Every command to a searcher lists the silent neighbours that are already overdue (past the latest time a live UAV would have landed) whose strips it would get, and when. If it hears nothing newer by then, it takes them on its own. Seeds 0–19: 195 = 195/200; seeds 20–39: 193 → 196/200; combined 30 → 34/40; categories without failures unchanged run by run. | `UAVX_IFLOST=2` |
 | With 15 min batteries, a 180 s GCS radio blackout ran five live searchers past their battery bound: the GCS presumed them all lost within a minute, and merging one lost UAV at a time made two spans overlap, after which the merge raised an exception and stopped the GCS (stress test, T_MAX 15 min). The final-submission code has the same merge loop (`gcs.py`, `v = min(cand, key=width)`); its 15 min run did not happen to hit it. | The GCS does not count time its own radio was down toward presuming a UAV lost, and the strips of UAVs lost in the same step are merged as one run, so spans can never overlap. Default runs unchanged (checked against the 400-run results). | `UAVX_DEAF=1`, always on |
+| In a crowd at the GCS (R_COMM 40, combined seed 44) one UAV was pinned at the geofence and another was pushed onto it by the sum of its other neighbours' avoidance pushes: 18.9 m, a controller-caused episode. | Safety net: once two UAVs are closer than R_SAFE + 1.5 m (3-D), the summed avoidance push of each may no longer move it toward the other. That run: 21.4 m, no episode. It cannot change any run that stays above R_SAFE + 1.5 m: none of the 1,700 final-default and stress runs except that one came that close. | `UAVX_AVOIDGUARD=2` |
 | A standby lost while shadowing dropped out of the GCS log silently. | Logged as presumed lost ("one standby fewer"). Log only, no behaviour change. | always on |
 
 ## Tried and rejected (measured, then switched off)
@@ -76,7 +77,7 @@ runs whose timing moved with the GCS radio-down fix, none changing pass/fail). B
 | A shadow's "met it, alive" counts as a sign of life when choosing whom to shadow next (29 Nov) | 195 = 195 and 193 = 193/200: fixes 3 combined runs, loses 3 single-failure runs on seed 33. Report time −4 s. No net gain. | `UAVX_METALIVE` (off) |
 | Both of the above | 194/200 and 188/200. | — |
 | Partial pass credit: a pass left part-way counts as part-swept when picking the next pass (29 Nov) | Seeds 0–19: 193 vs 195/200, report time +5 s. | `UAVX_CREDIT` (off) |
-| Avoid guard: the summed avoidance push never closes in on a UAV inside R_SAFE + margin (29 Nov; fixes the one controller-caused episode seen in the stress tests, R_COMM 40 combined seed 44, 18.9 m → 22.9 m) | Seeds 0–19: 195 = 195/200; seeds 20–39: 190 vs 196/200 (new misses incl. a baseline run): it changes many normal trajectories near the GCS. | `UAVX_AVOIDGUARD` (off) |
+| Wide avoid guard (mode 1): the summed avoidance push never closes in on a UAV inside R_SAFE + 12 m horizontally (29 Nov; fixes the one controller-caused episode seen in the stress tests, R_COMM 40 combined seed 44, 18.9 m → 22.9 m) | Seeds 0–19: 195 = 195/200; seeds 20–39: 190 vs 196/200 (new misses incl. a baseline run): it changes many normal trajectories near the GCS. Replaced by the narrow mode 2 (fixes list). | `UAVX_AVOIDGUARD=1` (not used) |
 | Strip book passed UAV to UAV, so an out-of-range searcher learns a merged span from any UAV it meets (29 Nov) | Fixed none of the 12 failing runs: in those, nobody meets the searcher. | `UAVX_SPANGOSSIP` (off) |
 
 ## Stress tests: params.yaml changed (seeds 40–49, 100 runs per condition)
@@ -146,9 +147,6 @@ Result files: `results/org_categories_fin_friend.json` (final submission), `resu
   from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78:
   T8 unseen for 1000 s). Resuming the pass where it was left (`UAVX_RESUME=1`) targets this; it was level on seeds
   0–19 and 3 runs worse on seeds 20–39 (before the if-lost briefing); a re-test on top of the final defaults is still to do.
-- **A crowd at the GCS with R_COMM 40 m:** one run in 100 (combined seed 44) has a controller-caused episode at 18.9 m: a UAV
-  pinned at the west geofence while another is pushed onto it by its other neighbours. A guard that fixes it
-  (`UAVX_AVOIDGUARD=1`) costs search coverage (190 vs 196/200 on seeds 20–39), so it is off.
 - **R_COMM below ~28 m:** even the close slots leave the clean radio band.
 
 ## How to run

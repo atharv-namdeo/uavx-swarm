@@ -72,6 +72,8 @@ separation fix in `results/org_categories_em1.json`: same outcomes, closest appr
 | Pass resume: after a mule trip, go back to the point of the pass where it left (29 Nov) | Seeds 0–19: 195 = 195/200. Seeds 20–39: 190 vs 193/200 (new misses on seeds 23, 25, 33, 39). | `UAVX_RESUME` (off) |
 | A shadow's "met it, alive" counts as a sign of life when choosing whom to shadow next (29 Nov) | 195 = 195 and 193 = 193/200: fixes 3 combined runs, loses 3 single-failure runs on seed 33. Report time −4 s. No net gain. | `UAVX_METALIVE` (off) |
 | Both of the above | 194/200 and 188/200. | — |
+| Partial pass credit: a pass left part-way counts as part-swept when picking the next pass (29 Nov) | Seeds 0–19: 193 vs 195/200, report time +5 s. | `UAVX_CREDIT` (off) |
+| Strip book passed UAV to UAV, so an out-of-range searcher learns a merged span from any UAV it meets (29 Nov) | Fixed none of the 12 failing runs: in those, nobody meets the searcher. | `UAVX_SPANGOSSIP` (off) |
 
 ## Stress tests: params.yaml changed (seeds 40–49, 100 runs per condition)
 

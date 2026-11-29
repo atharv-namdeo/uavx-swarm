@@ -445,6 +445,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         GEO_ERR_M = float(_os.environ.get("UAVX_GEOERR", "1.0"))
         BASE_ALT = float(_os.environ.get("UAVX_BASEALT", "25"))   # manual: 15-25 m; 22-28 m = wider swath, same detection
         ALT_STEP = float(_os.environ.get("UAVX_ALTSTEP", "0.8"))   # separation is horizontal (R_SAFE); layers only spread
+        CRUISE_SPEED = float(_os.environ.get("UAVX_SPEED", str(CRUISE_SPEED)))   # m/s (stage 2: 10)
         RANDOM_TARGETS = (10, 3, 30.0, 1800.0)             # 10 sites: a few at the start, the last at 30 min
         HIDDEN_TARGETS = []
         # the last site appears at 30 min; one more full sweep after it, then recall

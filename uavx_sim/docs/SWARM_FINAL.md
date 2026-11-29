@@ -15,15 +15,15 @@ Seeds 0–19 were used while tuning; seeds 20–39 were never used for tuning.
 
 | Metric | Final submission | **Merged** |
 |---|---|---|
-| Runs passing every check | 369/400 (92.3%) | **388/400 (97.0%)** |
+| Runs passing every check | 369/400 (92.3%) | **391/400 (97.8%)** |
 | &nbsp;&nbsp;seeds 0–19 (tuning) | 187/200 | **195/200** |
-| &nbsp;&nbsp;seeds 20–39 (never tuned on) | 182/200 | **193/200** |
-| Sites found and reported | 3959/4000 | **3981/4000** |
-| Site appears → report at GCS (mean) | 303 s | **251 s** |
-| Reports within 10 s of sending | 98.7% | **99.0%** |
+| &nbsp;&nbsp;seeds 20–39 (never tuned on) | 182/200 | **196/200** |
+| Sites found and reported | 3959/4000 | **3987/4000** |
+| Site appears → report at GCS (mean) | 303 s | **250 s** |
+| Reports within 10 s of sending | 98.7% | **99.1%** |
 | Closest approach between any two UAVs | 10.9 m | **22.9 m** (R_SAFE 20 m) |
 | Safety violations / batteries depleted | 0 / 0 | 0 / 0 |
-| Combined category | 29/40 | **30/40** |
+| Combined category | 29/40 | **34/40** |
 
 Per category (runs passing, of 40):
 
@@ -31,20 +31,20 @@ Per category (runs passing, of 40):
 |---|---|---|
 | baseline | 39 | **40** |
 | uav_failure | 36 | **40** |
-| double_failure | 33 | **38** |
+| double_failure | 33 | **37** |
 | failsafe_failure | 35 | **40** |
 | uav_radio_outage | 39 | **40** |
 | swarm_blackout | 40 | 40 |
 | gcs_blackout | 40 | 40 |
 | packet_loss | 39 | **40** |
 | battery_fault | 39 | **40** |
-| combined | 29 | **30** |
+| combined | 29 | **34** |
 
 Ahead in 8 categories, level in 2, behind in none.
 
 Result files: `results/org_categories_{f0_team_final,hf_team_final}.json` (final submission),
-`results/org_categories_{s1_spanpush,hs1}.json` (merged; the failure categories re-run with the failsafe-descent
-separation fix in `results/org_categories_em1.json`: same outcomes, closest approach 20.2 → 22.9 m).
+`results/org_categories_{ol2,hol2}.json` (merged, current defaults; checked run by run). Before the last two fixes
+(failsafe-descent separation, if-lost briefing): `results/org_categories_{s1_spanpush,hs1}.json`, 388/400.
 
 ## What the merged version fixes, and why
 
@@ -59,6 +59,7 @@ separation fix in `results/org_categories_em1.json`: same outcomes, closest appr
 | When a lost UAV's strips were merged into a neighbour's, the neighbour (out of range) often never got the new span and swept only its old strip, sometimes for 10+ min. | The new span goes into the neighbour's task at once, so the first command it hears carries it. 192 → 195/200 (seeds 0–19), 191 → 193/200 (seeds 20–39), report time unchanged. | `UAVX_SPANPUSH=1` |
 | With a shorter radio in params.yaml (R_COMM 30 m) the mule slots were out of range: reports only arrived on landing (seed 41 baseline: 7/10). | Below ~45 m the slots move to (-633, ±11) at 12 m (~23 m from the antenna, 21 m+ from every pad). Seed 41: 10/10. R_COMM 50 unchanged. | `UAVX_MULEADAPT=1` |
 | Other UAVs kept clear of a failsafe descent only from below: one cruising above a falling UAV could pass its column at 16–18 m (seen in two variant runs; 20.2 m in the defaults). | A UAV within R_SAFE vertically of a failsafe descent, above or below, keeps R_SAFE + margin horizontally and side-steps round it. Same 400 outcomes; closest approach 20.2 → 22.9 m. | `UAVX_EMSEP=1` |
+| With no standby left, a silent searcher's strips went to a neighbour only when the GCS presumed it lost (its battery bound), and the neighbour was usually out of range by then: it swept its old strip for up to ~15 min more (double_failure seed 11: the neighbour launched 46 s before the presumption and missed two sites). | Every command to a searcher lists the silent neighbours that are already overdue (past the latest time a live UAV would have landed) whose strips it would get, and when. If it hears nothing newer by then, it takes them on its own. Seeds 0–19: 195 = 195/200; seeds 20–39: 193 → 196/200; combined 30 → 34/40; categories without failures unchanged run by run. | `UAVX_IFLOST=2` |
 | A standby lost while shadowing dropped out of the GCS log silently. | Logged as presumed lost ("one standby fewer"). Log only, no behaviour change. | always on |
 
 ## Tried and rejected (measured, then switched off)

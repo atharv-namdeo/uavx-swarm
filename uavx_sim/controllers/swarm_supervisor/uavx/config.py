@@ -507,7 +507,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         AVOID_GUARD = int(_os.environ.get("UAVX_AVOIDGUARD", "2"))
         AVOID_GUARD_M = float(_os.environ.get("UAVX_AGM", "1.5"))
         VSEP_GUARD = _os.environ.get("UAVX_VSEP", "1") == "1"
-        KEEP_LAND = _os.environ.get("UAVX_KEEPLAND", "0") == "1"
+        KEEP_LAND = _os.environ.get("UAVX_KEEPLAND", "1") == "1"
         DEAF_GUARD = _os.environ.get("UAVX_DEAF", "1") == "1"
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the

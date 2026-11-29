@@ -32,9 +32,12 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path.insert(0, HERE)
-sys.path.insert(0, ROOT)
+# order matters: uavx_sim/perception/ (the ArUco package) must win over
+# controllers/swarm_supervisor/perception.py (the Webots person counter), else
+# `from perception.geo import ...` fails before the first take-off
 sys.path.insert(0, os.path.join(ROOT, "controllers", "swarm_supervisor"))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, HERE)
 os.environ.setdefault("UAVX_PROFILE", "stage2")
 os.environ.setdefault("UAVX_WORLD", "organiser")
 

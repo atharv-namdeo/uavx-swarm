@@ -120,6 +120,10 @@ Result files: `results/org_categories_fin_friend.json` (final submission), `resu
   left earlier still learns of the merge at its next contact. Of the 9 failures left in 400 runs, the ones traced
   (double_failure 8, 33; combined 12, 15) are of this kind: a failsafe out of range that nobody heard, or a site
   that appeared in a strip merged into a neighbour that did not know yet.
+- **Pass starvation:** a far searcher that finds a site, flies home with it and comes back re-enters the pass
+  from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78:
+  T8 unseen for 1000 s). Resuming the pass where it was left (`UAVX_RESUME=1`) targets this; it was level on seeds
+  0–19 and 3 runs worse on seeds 20–39, and is being re-tested on seeds 80–99.
 - **R_COMM below ~28 m:** even the close slots leave the clean radio band.
 
 ## How to run

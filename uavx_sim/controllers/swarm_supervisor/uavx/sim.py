@@ -625,7 +625,7 @@ class SwarmSim:
             u.clear_of = []
             u.sep_from = []
             u.sep_close = []                  # sep_from partners already inside R_SAFE + AVOID_GUARD_M (3-D)
-            u.keepout = [(e.pos[0], e.pos[1]) for e in falling if e is not u and (
+            u.keepout = [(e.pos[0], e.pos[1], e.pos[2]) for e in falling if e is not u and (
                 e.radio_ok and u.id in self.net.links.get(e.id, {})
                 or math.dist(e.pos, u.pos) < 60.0)]
         air = [u for u in self.uavs if u.airborne and u.status != A.FAILED]
@@ -719,8 +719,13 @@ class SwarmSim:
                     push = 6.0 * (C.MIN_SEPARATION - d) / C.MIN_SEPARATION
                     a.avoid = (a.avoid[0] + ux * push, a.avoid[1] + uy * push)
                     b.avoid = (b.avoid[0] - ux * push, b.avoid[1] - uy * push)
-        if C.APRON_CONTROL and self.apron_owner is not None:
-            o = self.uav(self.apron_owner)          # cleared for the apron: never yields
+        o = self.uav(self.apron_owner) if C.APRON_CONTROL and self.apron_owner is not None else None
+        if o is not None and C.KEEP_LAND and any(
+                e is not o and math.hypot(e.pos[0] - o.pos[0], e.pos[1] - o.pos[1]) < C.EMERGENCY_KEEPOUT + 10.0
+                for e in falling):
+            o = None                                # a failsafe descent cannot yield: the apron owner must
+        if o is not None:
+            # cleared for the apron: never yields
             o.hold_vertical = o.back_off = False
             o.clear_of, o.avoid = [], (0.0, 0.0)
             # ... except at the hard floor: it does not close in on anyone just outside R_SAFE

@@ -276,6 +276,7 @@ DEAF_GUARD = False          # time the GCS's own radio is down does not count to
 AVOID_GUARD = 0             # 1: the summed avoidance push never closes in on a UAV inside R_SAFE + 12 m (horizontal);
                             # 2: only on a UAV already closer than R_SAFE + AVOID_GUARD_M in 3-D (a safety net)
 AVOID_GUARD_M = 1.5
+KEEP_LAND = False           # near a failsafe descent above: finish landing / hold, never climb toward it
 VSEP_GUARD = False          # vertical safety net: no climb/descent toward a UAV inside R_SAFE + AVOID_GUARD_M
 IF_LOST_LATE_S = 60.0       # s past its latest live landing time before a silent searcher counts as overdue
 IF_LOST = False             # no standby left: commands carry "if UAVx is not heard by t, take its strips too"
@@ -506,6 +507,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         AVOID_GUARD = int(_os.environ.get("UAVX_AVOIDGUARD", "2"))
         AVOID_GUARD_M = float(_os.environ.get("UAVX_AGM", "1.5"))
         VSEP_GUARD = _os.environ.get("UAVX_VSEP", "1") == "1"
+        KEEP_LAND = _os.environ.get("UAVX_KEEPLAND", "0") == "1"
         DEAF_GUARD = _os.environ.get("UAVX_DEAF", "1") == "1"
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the

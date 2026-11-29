@@ -757,9 +757,20 @@ class Uav:
         """Never aim into the descent column of a UAV in a failsafe landing
         (heard in its beacon): hold at the edge of the keep-out instead."""
         tx, ty, tz = target
-        for ex, ey in self.keepout:
+        for k in self.keepout:
+            ex, ey = k[0], k[1]
             d = math.hypot(tx - ex, ty - ey)
             if d < C.EMERGENCY_KEEPOUT + 5.0:
+                if C.KEEP_LAND and len(k) > 2 and self.pos[2] < k[2]:
+                    # the falling UAV is above: never climb toward it (diverting from low
+                    # altitude means climbing to the cruise layer first). Nearly down on our own
+                    # pad: finish landing, on the ground we are out of its way. Else hold here.
+                    # (R_COMM 40, 12 m/s, combined 44: a landing UAV climbed past a failsafe
+                    # descent 11 m away.)
+                    px, py, _ = pad_position(self.id)
+                    if self.status == RTH and math.hypot(self.pos[0] - px, self.pos[1] - py) < 3.0:
+                        return target
+                    return (self.pos[0], self.pos[1], self.pos[2])
                 if d < 1e-3:
                     ux, uy = self.pos[0] - ex, self.pos[1] - ey
                     n = math.hypot(ux, uy) or 1.0

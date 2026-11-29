@@ -67,6 +67,9 @@ Result files: `results/org_categories_{f0_team_final,hf_team_final}.json` (final
 | Shadow search off | 386/400 vs 388/400 with it; on runs where a hard failure hit a working searcher, 144/158 (91%) vs 124/130 (95%) with shadow. Kept on. | `UAVX_SHADOW=0` |
 | Round 14 (on the merged version): no standby, rolling relief rotation, faster shadow proof (120 s), earlier shadow (180 s) | None beat the merged defaults on seeds 0–19. | `UAVX_SPARES=0`, `UAVX_ROTATE=1`, `UAVX_SHADOWPROOF=120`, `UAVX_SHADOW=180` |
 | Mule linger after its imagery is acked (27 Nov) | Lost 3–4 passes on held-out seeds. | `UAVX_LINGER` (off) |
+| Pass resume: after a mule trip, go back to the point of the pass where it left (29 Nov) | Seeds 0–19: 195 = 195/200. Seeds 20–39: 190 vs 193/200 (new misses on seeds 23, 25, 33, 39). | `UAVX_RESUME` (off) |
+| A shadow's "met it, alive" counts as a sign of life when choosing whom to shadow next (29 Nov) | 195 = 195 and 193 = 193/200: fixes 3 combined runs, loses 3 single-failure runs on seed 33. Report time −4 s. No net gain. | `UAVX_METALIVE` (off) |
+| Both of the above | 194/200 and 188/200. | — |
 
 ## Stress tests: params.yaml changed (seeds 40–49, 100 runs per condition)
 

@@ -189,23 +189,27 @@ class GroundStation:
         if C.IF_LOST == 1 and any(standby(v) for v in range(1, C.NUM_UAVS + 1)):
             return None
         shadowed = set(getattr(self, "shadow_of", {}).values())
-        lost = sorted((self.known[u]["last_seen"] + self._silence_allowed(u), u) for u in self.lane_of
-                      if u != uid and u in self.known and self.known[u]["lost"]
-                      and self.known[u]["status"] == A.ACTIVE and u not in shadowed)
-        lanes, out = dict(self.lane_of), []
-        for tp, u in lost:
-            a, b = lanes[u]
-            live = sorted(((v, sp) for v, sp in lanes.items() if v != u), key=lambda kv: kv[1][0])
+        drain = max(C.DRAIN_CRUISE, C.DRAIN_HOVER)
+        out = []
+        for u, (a, b) in self.lane_of.items():
+            k = self.known.get(u)
+            if (u == uid or k is None or not k["lost"] or k["status"] != A.ACTIVE or u in shadowed):
+                continue
+            # overdue: past the latest time a live UAV would have landed (it turns home with
+            # RTH_MARGIN above the energy to get there, so lands with >= RESERVE + RTH_MARGIN).
+            # A live far searcher is silent for most of its sortie, so silence alone is no sign.
+            due = k["last_seen"] + max(0.0, k["battery"] - C.RESERVE - C.RTH_MARGIN) / drain
+            if now < due + C.IF_LOST_LATE_S:
+                continue
+            live = sorted(((v, sp) for v, sp in self.lane_of.items() if v != u), key=lambda kv: kv[1][0])
             left = [v for v, sp in live if sp[1] < a]
             right = [v for v, sp in live if sp[0] > b]
             cand = ([left[-1]] if left else []) + ([right[0]] if right else [])
-            if not cand:
+            if uid not in cand or min(cand, key=lambda x: self.lane_of[x][1] - self.lane_of[x][0]) != uid:
                 continue
-            v = min(cand, key=lambda x: lanes[x][1] - lanes[x][0])
-            lanes[v] = (min(lanes[v][0], a), max(lanes[v][1], b))
-            del lanes[u]
-            if v == uid:
-                out.append((round(tp, 1), u, (A.SEARCH, None, ("S", lanes[uid], t[2][2]))))
+            ua, ub = self.lane_of[uid]
+            tp = k["last_seen"] + self._silence_allowed(u)
+            out.append((round(tp, 1), u, (A.SEARCH, None, ("S", (min(ua, a), max(ub, b)), t[2][2]))))
         return out or None
 
     def task_acknowledged(self, uid):

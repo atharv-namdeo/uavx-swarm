@@ -12,16 +12,17 @@ swarm code runs in two places:
 ## Where things stand (29 Nov 2026)
 
 `main` = the merged version: the team's final-submission rules (organisers' 28 Nov answers: no priority tasks,
-120 s battery swap, Jetson-measured detector, 10 s rule from send) plus our swarm fixes. Full numbers, every fix,
+120 s battery swap, Jetson-measured detector, 10 s rule from send) plus our swarm fixes, cruise 12 m/s. Full numbers, every fix,
 every rejected idea and the known limits: **`uavx_sim/docs/SWARM_FINAL.md`**.
 
 | Test (Python sim, organiser world, 10 trouble categories) | Final-submission version | **This version** |
 |---|---|---|
-| 40 worlds × 10 categories (400 runs), passing every check | 369 | **391** |
-| 40 brand-new worlds, never used for tuning (400 runs) | 366 | **390** |
-| params.yaml changed (R_COMM 30/40/100, R_SAFE 30, battery 15/30 min; 100 runs each) | 48–96 | **97–100** |
-| Site appears → report at the GCS (mean) | ~303 s | **~250 s** |
-| Closest approach between two UAVs (R_SAFE 20 m) | ~10 m | **22.9 m**, 0 safety violations |
+| 40 worlds × 10 categories (400 runs), passing every check | 369 | **392** |
+| 40 brand-new worlds, never used for tuning (400 runs) | 366 | **395** |
+| params.yaml changed (R_COMM 30/40/100, R_SAFE 30, battery 15/30 min; 100 runs each) | 48–96 | **97–100**, 0 unsafe |
+| Robustness sweep, 400 random params.yaml values, R_COMM ≥ 30 m | | 0 crashes, 0 safety violations, 349/360 pass |
+| Site appears → report at the GCS (mean) | ~303 s | **~207 s** |
+| Closest approach between two UAVs (R_SAFE 20 m) | ~10 m | **22.8 m**, 0 safety violations |
 
 | Other | Result |
 |---|---|

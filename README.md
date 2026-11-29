@@ -29,7 +29,7 @@ every rejected idea and the known limits: **`uavx_sim/docs/SWARM_FINAL.md`**.
 | Gazebo, 1–3 drones (25–27 Nov) | flight, camera detection (30/30 frames, 0.1 m error), fault drill (`uavx_sim/docs/GAZEBO.md`) |
 | Gazebo, full 8-drone mission | **not yet completed** in the real sim |
 | Jetson Orin Nano Super | ArUco 19 ms per frame (CPU); YOLOv8n TensorRT FP16 17 ms (`uavx_sim/docs/PERCEPTION.md`) |
-| Unit tests | 92 pass (5 added 29 Nov for the merge, radio-down and vertical-safety fixes) |
+| Unit tests | 95 pass (8 added 29 Nov for the merge, radio-down, vertical-safety and keep-landing fixes) |
 
 ## Documents
 
@@ -48,7 +48,7 @@ every rejected idea and the known limits: **`uavx_sim/docs/SWARM_FINAL.md`**.
 ```bash
 cd uavx_sim
 python3 -m pip install -r requirements.txt
-python3 -m unittest discover -s tests                         # 92 tests, must say OK
+python3 -m unittest discover -s tests                         # 95 tests, must say OK
 UAVX_JOBS=8 python3 tools/org_categories.py --seeds 20        # 200-run category benchmark (seeds 0-19)
 python3 tools/org_categories.py --seeds 20 --seed0 20 --tag holdout
 python3 tools/targets.py results/org_categories.json results/org_categories_holdout.json
@@ -110,7 +110,7 @@ uavx_sim/
   gazebo/                              swarm_client (Gazebo/ArduPilot), mav (MAVLink drone), fly/cam/fault-drill tools,
                                        fake_sitl_run.py + fake_sitl/ (no-Gazebo smoke test of the client)
   tools/                               benchmarks (org_categories, targets, fuzz_params, version_stats, perception_eval), jetson/ scripts
-  tests/                               92 unit tests
+  tests/                               95 unit tests
   results/                             benchmark outputs, Gazebo run logs and frames, Jetson logs
   docs/                                everything above
 ```

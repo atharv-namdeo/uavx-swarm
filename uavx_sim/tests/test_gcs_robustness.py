@@ -93,5 +93,36 @@ class VerticalSafetyNet(unittest.TestCase):
             self.assertFalse(hi.hold_vertical)
 
 
+class KeepLanding(unittest.TestCase):
+    def test_landing_uav_below_a_failsafe_descent_finishes_landing(self):
+        # it must not divert (which from low altitude means climbing to its layer, toward the
+        # falling UAV): R_COMM 40, 12 m/s, combined seed 44 crossed at 10.9 m that way
+        with override(KEEP_LAND=True):
+            sim = search_sim()
+            u = sim.uavs[0]
+            px, py, pz = A.pad_position(u.id)
+            u.status, u.pos = A.RTH, [px + 0.5, py, pz + 3.0]
+            u.keepout = [(px + 9.0, py + 6.0, 25.0)]               # falling 11 m away, above
+            self.assertEqual(u._keep_clear((px, py, pz)), (px, py, pz))
+
+    def test_low_uav_away_from_its_pad_holds_instead_of_climbing(self):
+        with override(KEEP_LAND=True):
+            sim = search_sim()
+            u = sim.uavs[0]
+            px, py, pz = A.pad_position(u.id)
+            u.status, u.pos = A.ACTIVE, [px + 40.0, py, 5.0]
+            u.keepout = [(px + 45.0, py, 25.0)]
+            self.assertEqual(u._keep_clear((px + 46.0, py, 25.0)), (px + 40.0, py, 5.0))
+
+    def test_off_restores_the_old_divert(self):
+        with override(KEEP_LAND=False):
+            sim = search_sim()
+            u = sim.uavs[0]
+            px, py, pz = A.pad_position(u.id)
+            u.status, u.pos = A.RTH, [px + 0.5, py, pz + 3.0]
+            u.keepout = [(px + 9.0, py + 6.0, 25.0)]
+            self.assertNotEqual(u._keep_clear((px, py, pz))[:2], (px, py))
+
+
 if __name__ == "__main__":
     unittest.main()

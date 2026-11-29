@@ -1062,6 +1062,16 @@ class SearchStation(GroundStation):
                 left = [v for v, sp in live if sp[1] < a]
                 right = [v for v, sp in live if sp[0] > b]
                 cand = ([left[-1]] if left else []) + ([right[0]] if right else [])
+                if not cand:
+                    # two neighbours presumed lost in the same step: the first one's strips went to
+                    # the live UAV beyond the second, whose span now already covers these strips
+                    # (T_MAX_BATTERY 15 min, seeds 40-49: min() of an empty list stopped the GCS)
+                    cover = [v for v, sp in live if sp[0] <= a and sp[1] >= b]
+                    if cover:
+                        del self.lane_of[u]
+                        self.log(f"GCS: UAV{u} presumed lost -> its strips {a}-{b} are already "
+                                 f"in UAV{cover[0]}'s span")
+                    continue
                 width = lambda v: self.lane_of[v][1] - self.lane_of[v][0]
                 v = min(cand, key=width)
                 va, vb = self.lane_of[v]

@@ -874,7 +874,8 @@ class SearchStation(GroundStation):
                  if uid not in self.known
                  or (self.known[uid]["status"] != A.EMERGENCY
                      and (not self.known[uid]["lost"]
-                          or now - self.known[uid]["last_seen"] < self._silence_allowed(uid))
+                          or now - self.known[uid]["last_seen"] - self._deaf_time(self.known[uid]["last_seen"], now)
+                          < self._silence_allowed(uid))
                      and not (uid in self.presumed
                               and self.known[uid]["last_seen"] <= self.presumed[uid]))}
         # a UAV with no strips of its own (a standby lost while shadowing) is otherwise dropped
@@ -1056,30 +1057,35 @@ class SearchStation(GroundStation):
         order = sorted(self.lane_of.items(), key=lambda kv: kv[1][0])
         live = [(u, sp) for u, sp in order if u in alive]
         if live and len(live) < len(order):
-            for u, (a, b) in order:
-                if u in alive:
-                    continue
-                left = [v for v, sp in live if sp[1] < a]
-                right = [v for v, sp in live if sp[0] > b]
-                cand = ([left[-1]] if left else []) + ([right[0]] if right else [])
+            # Each run of strips left by UAVs presumed lost (several can go in one step) goes to
+            # the narrower live span beside it, as one piece, so spans never overlap. (Merging
+            # one lost UAV at a time could jump over another one lost in the same step and make
+            # two spans overlap, then min() of no neighbours stopped the GCS: T_MAX 15 min.)
+            dead = [(u, sp) for u, sp in order if u not in alive]
+            for u, _ in dead:
+                del self.lane_of[u]
+            covered = lambda k: any(sp[0] <= k <= sp[1] for sp in self.lane_of.values())
+            for u, (a, b) in dead:
+                if covered(a):
+                    continue                      # already merged as part of an earlier run
+                lo, hi = a, b                     # grow to the whole run of uncovered strips
+                while lo - 1 >= 0 and not covered(lo - 1):
+                    lo -= 1
+                while hi + 1 < self.n_lanes and not covered(hi + 1):
+                    hi += 1
+                left = [v for v, sp in self.lane_of.items() if sp[1] == lo - 1]
+                right = [v for v, sp in self.lane_of.items() if sp[0] == hi + 1]
+                cand = left[:1] + right[:1]
                 if not cand:
-                    # two neighbours presumed lost in the same step: the first one's strips went to
-                    # the live UAV beyond the second, whose span now already covers these strips
-                    # (T_MAX_BATTERY 15 min, seeds 40-49: min() of an empty list stopped the GCS)
-                    cover = [v for v, sp in live if sp[0] <= a and sp[1] >= b]
-                    if cover:
-                        del self.lane_of[u]
-                        self.log(f"GCS: UAV{u} presumed lost -> its strips {a}-{b} are already "
-                                 f"in UAV{cover[0]}'s span")
                     continue
                 width = lambda v: self.lane_of[v][1] - self.lane_of[v][0]
                 v = min(cand, key=width)
                 va, vb = self.lane_of[v]
-                self.lane_of[v] = (min(va, a), max(vb, b))
-                del self.lane_of[u]
-                live = [(x, self.lane_of[x]) for x, _ in live]
-                self.log(f"GCS: UAV{u} presumed lost -> its strips {a}-{b} go to UAV{v} "
-                         f"(now {self.lane_of[v][0]}-{self.lane_of[v][1]})")
+                self.lane_of[v] = (min(va, lo), max(vb, hi))
+                for x, (xa, xb) in dead:
+                    if lo <= xa and xb <= hi:
+                        self.log(f"GCS: UAV{x} presumed lost -> its strips {xa}-{xb} go to UAV{v} "
+                                 f"(now {self.lane_of[v][0]}-{self.lane_of[v][1]})")
         for uid in sorted(alive):
             if uid in self.lane_of or not self.lane_of or C.SEARCH_SPARES:
                 continue                          # with standby UAVs, a returning UAV becomes a standby
@@ -1166,6 +1172,28 @@ class SearchStation(GroundStation):
                 self.presumed[owner] = now
                 self.log(f"GCS: UAV{v} swept UAV{owner}'s strips {swept:.0f}s without meeting it, "
                          f"silent {now - k['last_seen']:.0f}s -> UAV{owner} presumed lost")
+
+    def own_radio(self, now, down):
+        """The GCS knows when its own radio is down (modem offline): record those spans."""
+        start = getattr(self, "_down_from", None)
+        if down and start is None:
+            self._down_from = now
+        elif not down and start is not None:
+            self.__dict__.setdefault("deaf", []).append((start, now))
+            self._down_from = None
+
+    def _deaf_time(self, t0, now):
+        """DEAF_GUARD: seconds in (t0, now) during which the GCS's own radio was down. That
+        silence says nothing about any UAV, so it does not count toward presuming one lost.
+        Without this, with 15 min batteries a 180 s GCS blackout made the GCS presume five live
+        searchers lost within a minute (combined seed 49), and the merge cascade stopped it.
+        (Hearing no UAV is not used: with every searcher out of range that is normal.)"""
+        if not C.DEAF_GUARD:
+            return 0.0
+        spans = list(getattr(self, "deaf", []))
+        if getattr(self, "_down_from", None) is not None:
+            spans.append((self._down_from, now))
+        return sum(max(0.0, min(e, now) - max(s, t0)) for s, e in spans)
 
     def _silence_allowed(self, uid):
         """How long a silent UAV keeps its lane before the GCS presumes it dead.

@@ -272,6 +272,7 @@ PASS_RESUME = False         # STABLE_LANES: after an interruption, resume a part
 SHADOW_MET_ALIVE = False    # shadow selection counts silence from when a shadow last met the owner
 SPAN_GOSSIP = False         # GCS strip book in every command, passed UAV to UAV: an out-of-range searcher learns a merged span
 PASS_CREDIT = False         # STABLE_LANES: a pass left part-way counts as part-swept when picking the stalest pass
+DEAF_GUARD = False          # time the GCS's own radio is down does not count toward presuming a UAV lost
 AVOID_GUARD = False         # the summed avoidance push never closes in on a UAV inside R_SAFE + margin
 IF_LOST_LATE_S = 60.0       # s past its latest live landing time before a silent searcher counts as overdue
 IF_LOST = False             # no standby left: commands carry "if UAVx is not heard by t, take its strips too"
@@ -496,9 +497,10 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         EMERGENCY_SEP = _os.environ.get("UAVX_EMSEP", "1") == "1"
         SPAN_GOSSIP = _os.environ.get("UAVX_SPANGOSSIP", "0") == "1"
         PASS_CREDIT = _os.environ.get("UAVX_CREDIT", "0") == "1"
-        IF_LOST = int(_os.environ.get("UAVX_IFLOST", "2"))
+        IF_LOST = int(_os.environ.get("UAVX_IFLOST", "2"))     # 1: only with no standby in contact, 2: always
         IF_LOST_LATE_S = float(_os.environ.get("UAVX_IFLATE", "60"))
-        AVOID_GUARD = _os.environ.get("UAVX_AVOIDGUARD", "0") == "1"     # 1: only with no standby in contact, 2: always
+        AVOID_GUARD = _os.environ.get("UAVX_AVOIDGUARD", "0") == "1"
+        DEAF_GUARD = _os.environ.get("UAVX_DEAF", "1") == "1"
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

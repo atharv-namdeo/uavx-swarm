@@ -474,6 +474,8 @@ class SwarmSim:
         self._generate(radios, now)
         self.channel.step(t0, now)
         self._dispatch()
+        if hasattr(self.gcs, "own_radio"):
+            self.gcs.own_radio(now, now < self.gcs_down_until)
         self.gcs.update(now)
 
         self._beacons()

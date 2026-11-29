@@ -103,8 +103,9 @@ Result files: `results/org_categories_{r30_,r40_,r100_,}F_*.json` (final submiss
 
 ## Fresh seeds 40–79 (400 runs each, never used before)
 
-Run once each, after every setting above was fixed: these 40 worlds were never used for tuning or for choosing
-between variants. Merged = current defaults (with the failsafe-descent separation and the if-lost briefing).
+Run once each: these 40 worlds were never used for tuning or for choosing between variants. Merged = current
+defaults except the GCS radio-down fix, added afterwards (on seeds 0–39 that fix changed the timing of 9 combined runs
+and no pass/fail; the merged-span fix only acts when two UAVs are presumed lost at once).
 
 | Metric | Final submission | **Merged** |
 |---|---|---|
@@ -144,7 +145,7 @@ Result files: `results/org_categories_fin_friend.json` (final submission), `resu
 - **Pass starvation:** a far searcher that finds a site, flies home with it and comes back re-enters the pass
   from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78:
   T8 unseen for 1000 s). Resuming the pass where it was left (`UAVX_RESUME=1`) targets this; it was level on seeds
-  0–19 and 3 runs worse on seeds 20–39, and is being re-tested on seeds 80–99.
+  0–19 and 3 runs worse on seeds 20–39 (before the if-lost briefing); a re-test on top of the final defaults is still to do.
 - **A crowd at the GCS with R_COMM 40 m:** one run in 100 (combined seed 44) has a controller-caused episode at 18.9 m: a UAV
   pinned at the west geofence while another is pushed onto it by its other neighbours. A guard that fixes it
   (`UAVX_AVOIDGUARD=1`) costs search coverage (190 vs 196/200 on seeds 20–39), so it is off.

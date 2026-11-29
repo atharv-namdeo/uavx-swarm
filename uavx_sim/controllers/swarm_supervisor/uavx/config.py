@@ -495,7 +495,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         EMERGENCY_SEP = _os.environ.get("UAVX_EMSEP", "1") == "1"
         SPAN_GOSSIP = _os.environ.get("UAVX_SPANGOSSIP", "0") == "1"
         PASS_CREDIT = _os.environ.get("UAVX_CREDIT", "0") == "1"
-        IF_LOST = int(_os.environ.get("UAVX_IFLOST", "0"))
+        IF_LOST = int(_os.environ.get("UAVX_IFLOST", "2"))
         IF_LOST_LATE_S = float(_os.environ.get("UAVX_IFLATE", "60"))     # 1: only with no standby in contact, 2: always
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the

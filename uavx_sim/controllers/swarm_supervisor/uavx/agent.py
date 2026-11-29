@@ -815,8 +815,20 @@ class Uav:
             if not closing:
                 self.pos[0], self.pos[1] = nx, ny
         # Collision-avoidance nudge (normally zero thanks to altitude layers).
-        self.pos[0] += self.avoid[0] * dt
-        self.pos[1] += self.avoid[1] * dt
+        ax, ay = self.avoid[0] * dt, self.avoid[1] * dt
+        if C.AVOID_GUARD and self.sep_from:
+            # the pushes from several neighbours add up; their sum must not close in on any UAV
+            # inside R_SAFE + margin (crowd at the GCS, R_COMM 40 combined seed 44: one UAV pinned at
+            # the geofence, another pushed onto it by its other neighbours, 18.9 m)
+            for _ in range(2):
+                for cx, cy in self.sep_from:
+                    px, py = cx - self.pos[0], cy - self.pos[1]
+                    pp = px * px + py * py
+                    dot = ax * px + ay * py
+                    if pp > 1e-6 and dot > 0.0:
+                        ax, ay = ax - dot / pp * px, ay - dot / pp * py
+        self.pos[0] += ax
+        self.pos[1] += ay
 
         self.vdir = tz_now - self.pos[2]     # intended vertical direction (for yielding)
         dz = 0.0 if self.hold_vertical else self.vdir

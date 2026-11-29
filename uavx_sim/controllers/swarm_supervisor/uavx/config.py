@@ -501,7 +501,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         PASS_CREDIT = _os.environ.get("UAVX_CREDIT", "0") == "1"
         IF_LOST = int(_os.environ.get("UAVX_IFLOST", "2"))     # 1: only with no standby in contact, 2: always
         IF_LOST_LATE_S = float(_os.environ.get("UAVX_IFLATE", "60"))
-        AVOID_GUARD = int(_os.environ.get("UAVX_AVOIDGUARD", "0"))
+        AVOID_GUARD = int(_os.environ.get("UAVX_AVOIDGUARD", "2"))
         AVOID_GUARD_M = float(_os.environ.get("UAVX_AGM", "1.5"))
         DEAF_GUARD = _os.environ.get("UAVX_DEAF", "1") == "1"
         # contact points within radio range of the GCS but clear of the pads

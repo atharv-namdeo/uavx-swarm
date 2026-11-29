@@ -73,7 +73,7 @@ runs whose timing moved with the GCS radio-down fix, none changing pass/fail). B
 | Shadow search off | 386/400 vs 388/400 with it; on runs where a hard failure hit a working searcher, 144/158 (91%) vs 124/130 (95%) with shadow. Kept on. | `UAVX_SHADOW=0` |
 | Round 14 (on the merged version): no standby, rolling relief rotation, faster shadow proof (120 s), earlier shadow (180 s) | None beat the merged defaults on seeds 0–19. | `UAVX_SPARES=0`, `UAVX_ROTATE=1`, `UAVX_SHADOWPROOF=120`, `UAVX_SHADOW=180` |
 | Mule linger after its imagery is acked (27 Nov) | Lost 3–4 passes on held-out seeds. | `UAVX_LINGER` (off) |
-| Pass resume: after a mule trip, go back to the point of the pass where it left (29 Nov) | Seeds 0–19: 195 = 195/200. Seeds 20–39: 190 vs 193/200 (new misses on seeds 23, 25, 33, 39). | `UAVX_RESUME` (off) |
+| Pass resume: after a mule trip, go back to the point of the pass where it left (29 Nov) | Seeds 0–19: 195 = 195/200. Seeds 20–39: 190 vs 193/200 (new misses on seeds 23, 25, 33, 39). Re-tested on the final defaults (seeds 0–39 and new seeds 80–99, 600 runs): 588 vs 585 passing, 5986 vs 5981 sites, but 5885 vs 5930 reports within 10 s of sending (−45; e.g. baseline seed 84: two 1-hop reports at 12 s and 18 s). The organisers' 10 s rule counts per report, so off. | `UAVX_RESUME` (off) |
 | A shadow's "met it, alive" counts as a sign of life when choosing whom to shadow next (29 Nov) | 195 = 195 and 193 = 193/200: fixes 3 combined runs, loses 3 single-failure runs on seed 33. Report time −4 s. No net gain. | `UAVX_METALIVE` (off) |
 | Both of the above | 194/200 and 188/200. | — |
 | Partial pass credit: a pass left part-way counts as part-swept when picking the next pass (29 Nov) | Seeds 0–19: 193 vs 195/200, report time +5 s. | `UAVX_CREDIT` (off) |
@@ -145,8 +145,8 @@ Result files: `results/org_categories_fin_friend.json` (final submission), `resu
   that appeared in a strip merged into a neighbour that did not know yet.
 - **Pass starvation:** a far searcher that finds a site, flies home with it and comes back re-enters the pass
   from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78:
-  T8 unseen for 1000 s). Resuming the pass where it was left (`UAVX_RESUME=1`) targets this; it was level on seeds
-  0–19 and 3 runs worse on seeds 20–39 (before the if-lost briefing); a re-test on top of the final defaults is still to do.
+  T8 unseen for 1000 s). Resuming the pass where it was left (`UAVX_RESUME=1`) fixes this and gains 3 runs in 600, but
+  45 more reports miss the 10 s rule, so it stays off (tried-and-rejected table).
 - **R_COMM below ~28 m:** even the close slots leave the clean radio band.
 
 ## How to run

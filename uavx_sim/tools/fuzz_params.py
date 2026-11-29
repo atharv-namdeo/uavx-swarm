@@ -62,12 +62,16 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--seed0", type=int, default=1000, help="first world seed (kept apart from the benchmark seeds)")
     ap.add_argument("--timeout", type=float, default=900.0)
+    ap.add_argument("--rcomm", default="20,120", help="R_COMM range (m)")
+    ap.add_argument("--rsafe", default="10,40", help="R_SAFE range (m)")
+    ap.add_argument("--tmax", default="10,40", help="T_MAX_BATTERY range (min)")
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "fuzz.jsonl"))
     a = ap.parse_args()
     rng = random.Random(a.seed)
     jobs = []
     for i in range(a.cases):
-        jobs.append((i, round(rng.uniform(20, 120)), round(rng.uniform(10, 40)), round(rng.uniform(10, 40)),
+        rc, rs, tm = ([float(v) for v in x.split(",")] for x in (a.rcomm, a.rsafe, a.tmax))
+        jobs.append((i, round(rng.uniform(*rc)), round(rng.uniform(*rs)), round(rng.uniform(*tm)),
                      rng.choice(CATS), a.seed0 + i, a.timeout))
     bad = 0
     with open(a.out, "a") as fo, cf.ThreadPoolExecutor(a.jobs) as ex:

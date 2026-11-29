@@ -6,7 +6,7 @@ Benchmark: `tools/org_categories.py`, the 10 organiser categories (no priority t
 
 - **Final submission** = branch `team-final` (the team's final-submission code: organisers' 28 Nov answers,
   120 s battery swap, Jetson-measured detector, 10 s rule from send, shadow search on).
-- **Merged** = branch `merged`: the same rules plus our swarm fixes (list below). Current defaults.
+- **Merged** = branches `merged` / `main`: the same rules plus our swarm fixes (list below), cruise 12 m/s. Current defaults.
 
 Both versions run the same seeds, so every row is the same 400 situations (40 worlds × 10 categories).
 Seeds 0–19 were used while tuning; seeds 20–39 were never used for tuning.
@@ -15,37 +15,37 @@ Seeds 0–19 were used while tuning; seeds 20–39 were never used for tuning.
 
 | Metric | Final submission | **Merged** |
 |---|---|---|
-| Runs passing every check | 369/400 (92.3%) | **391/400 (97.8%)** |
-| &nbsp;&nbsp;seeds 0–19 (tuning) | 187/200 | **195/200** |
-| &nbsp;&nbsp;seeds 20–39 (never tuned on) | 182/200 | **196/200** |
-| Sites found and reported | 3959/4000 | **3987/4000** |
-| Site appears → report at GCS (mean) | 303 s | **250 s** |
-| Reports within 10 s of sending | 98.7% | **99.1%** |
-| Closest approach between any two UAVs | 10.9 m | **22.9 m** (R_SAFE 20 m) |
+| Runs passing every check | 369/400 (92.3%) | **392/400 (98.0%)** |
+| &nbsp;&nbsp;seeds 0–19 (tuning) | 187/200 | **197/200** |
+| &nbsp;&nbsp;seeds 20–39 (never tuned on) | 182/200 | **195/200** |
+| Sites found and reported | 3959/4000 | **3990/4000** |
+| Site appears → report at GCS (mean) | 303 s | **207 s** |
+| Reports within 10 s of sending | 98.7% | **99.2%** |
+| Closest approach between any two UAVs | 10.9 m | **22.8 m** (R_SAFE 20 m) |
 | Safety violations / batteries depleted | 0 / 0 | 0 / 0 |
-| Combined category | 29/40 | **34/40** |
+| Combined category | 29/40 | **33/40** |
 
 Per category (runs passing, of 40):
 
 | Category | Final submission | **Merged** |
 |---|---|---|
 | baseline | 39 | **40** |
-| uav_failure | 36 | **40** |
-| double_failure | 33 | **37** |
+| uav_failure | 36 | **39** |
+| double_failure | 33 | **40** |
 | failsafe_failure | 35 | **40** |
 | uav_radio_outage | 39 | **40** |
 | swarm_blackout | 40 | 40 |
 | gcs_blackout | 40 | 40 |
 | packet_loss | 39 | **40** |
 | battery_fault | 39 | **40** |
-| combined | 29 | **34** |
+| combined | 29 | **33** |
 
 Ahead in 8 categories, level in 2, behind in none.
 
 Result files: `results/org_categories_{f0_team_final,hf_team_final}.json` (final submission),
-`results/org_categories_{d0,hd0}.json` (merged, current defaults: 391/400; identical to `{ol2,hol2}` except 9 combined
-runs whose timing moved with the GCS radio-down fix, none changing pass/fail). Before the last two fixes
-(failsafe-descent separation, if-lost briefing): `results/org_categories_{s1_spanpush,hs1}.json`, 388/400.
+`results/org_categories_{v0,hv0}.json` (merged, current defaults, 12 m/s: 392/400). Earlier steps on the same seeds:
+`{d0,hd0}` 391/400 at 10 m/s with every other fix; `{s1_spanpush,hs1}` 388/400 before the failsafe-descent separation
+and the if-lost briefing.
 
 ## What the merged version fixes, and why
 
@@ -65,6 +65,8 @@ runs whose timing moved with the GCS radio-down fix, none changing pass/fail). B
 | In a crowd at the GCS (R_COMM 40, combined seed 44) one UAV was pinned at the geofence and another was pushed onto it by the sum of its other neighbours' avoidance pushes: 18.9 m, a controller-caused episode. | Safety net: once two UAVs are closer than R_SAFE + 1.5 m (3-D), the summed avoidance push of each may no longer move it toward the other. That run: 21.4 m, no episode. It cannot change any run that stays above R_SAFE + 1.5 m: none of the 1,700 final-default and stress runs except that one came that close. | `UAVX_AVOIDGUARD=2` |
 | With a short radio (R_COMM 22) and a smaller R_SAFE (16 m) a mule arriving at cruise height over another mule hovering at the same delivery slot was 17.8 m above it, so no hold engaged, and it descended onto it (15.7 m; robustness sweep). The 12 m vertical yield assumed R_SAFE ≥ ~18 m. | Vertical safety net: inside R_SAFE horizontally, a UAV does not climb or descend toward another once they are within R_SAFE + 1.5 m (3-D), and backs off inside R_SAFE + 0.5. That run: 16.0 m. Cannot act in a run that stays above R_SAFE + 1.5 m (no validated run does). | `UAVX_VSEP=1` |
 | The Gazebo client (`gazebo/swarm_client.py`) put `controllers/swarm_supervisor/` first on the import path, where `perception.py` (the Webots person counter) hides the `perception/` ArUco package: `from perception.geo import ...` failed at start-up, so a real Gazebo run would have stopped before take-off (found 29 Nov by the new fake-autopilot test). | Import order fixed; `gazebo/fake_sitl_run.py` runs the full client against 8 kinematic fake ArduCopters (launch, search, hard failure, GCS blackout, landing) in about a minute, no Gazebo needed. | always |
+| Cruise speed 10 m/s (our stage-2 assumption, not an organiser rule): ~180 s of the ~250 s report time was waiting for a drone to fly over the site, ~70 s carrying the report home. | 12 m/s, an ordinary ArduCopter cruise (the Gazebo client sets `WPNAV_SPEED` 1200). Seeds 0–39: 391 → 392/400, report 250 → 207 s; fresh seeds 40–79: 390 → 395/400, 261 → 217 s; every stress condition equal or better (table below). The battery model is per minute of flight, so faster flight costs no charge here; on a real airframe 12 m/s is near the best-endurance speed. 14 m/s was also tested (397/400, 179 s; see 'Cruise speed') but is not the default. | `UAVX_SPEED=12` |
+| At 12 m/s, R_COMM 40, combined seed 44: a UAV landing on its pad aborted (its pad was inside the keep-out of a failsafe descent 11 m away), climbed back to its cruise layer to divert, and crossed the falling UAV at 10.9 m; as the UAV cleared for the apron it also ignored every yield. | Near a failsafe descent above it, a UAV that is nearly down on its pad finishes landing, any other low UAV holds instead of climbing toward it, and the apron owner yields like everyone else. That run: 22.9 m. Failure categories, seeds 0–39 at 10 m/s: 198/200 runs identical, 2 changed, both still pass with more separation. | `UAVX_KEEPLAND=1` |
 | A standby lost while shadowing dropped out of the GCS log silently. | Logged as presumed lost ("one standby fewer"). Log only, no behaviour change. | always on |
 
 ## Tried and rejected (measured, then switched off)
@@ -85,25 +87,24 @@ runs whose timing moved with the GCS radio-down fix, none changing pass/fail). B
 ## Stress tests: params.yaml changed (seeds 40–49, 100 runs per condition)
 
 Each condition: seeds 40–49 × 10 categories = 100 runs, same seeds for both versions. "unsafe" = controller-caused
-episodes below R_SAFE plus collisions. Merged = current defaults (T_MAX 15 min re-run with the GCS fixes, R_COMM 40 with
-the GCS fixes and the avoid guard; in every other condition no run came within R_SAFE + 1.5 m, so the guard changes nothing there).
+episodes below R_SAFE plus collisions. Merged = current defaults (12 m/s and every fix).
 
 | Condition | Final submission: pass | sites | site→GCS | unsafe | min sep | **Merged**: pass | sites | site→GCS | unsafe | min sep |
 |---|---|---|---|---|---|---|---|---|---|---|
-| params.yaml as given (R_COMM 50, R_SAFE 20, 20 min) | 92/100 | 991/1000 | 292 s | 0 | 13.6 m | 97/100 | 997/1000 | 255 s | 0 | 23.5 m |
-| R_COMM 30 m | 48/100 | 918/1000 | 737 s | 6 | 18.3 m | 97/100 | 997/1000 | 271 s | 0 | 22.3 m |
-| R_COMM 40 m | 86/100 | 982/1000 | 383 s | 0 | 12.8 m | 97/100 | 997/1000 | 256 s | 0 | 21.4 m |
-| R_COMM 100 m | 91/100 | 991/1000 | 278 s | 1 | 13.6 m | 100/100 | 1000/1000 | 241 s | 0 | 22.9 m |
-| R_SAFE 30 m | 96/100 | 996/1000 | 312 s | 0 | 17.8 m | 97/100 | 997/1000 | 259 s | 0 | 32.9 m |
-| T_MAX_BATTERY 15 min | 89/100 | 970/1000 | 297 s | 0 | 13.6 m | 99/100 | 999/1000 | 254 s | 0 | 22.9 m |
-| T_MAX_BATTERY 30 min | 93/100 | 993/1000 | 278 s | 0 | 13.6 m | 100/100 | 1000/1000 | 254 s | 0 | 23.0 m |
+| params.yaml as given (R_COMM 50, R_SAFE 20, 20 min) | 92/100 | 991/1000 | 292 s | 0 | 13.6 m | 100/100 | 1000/1000 | 208 s | 0 | 22.8 m |
+| R_COMM 30 m | 48/100 | 918/1000 | 737 s | 6 | 18.3 m | 97/100 | 997/1000 | 238 s | 0 | 22.5 m |
+| R_COMM 40 m | 86/100 | 982/1000 | 383 s | 0 | 12.8 m | 99/100 | 999/1000 | 212 s | 0 | 22.6 m |
+| R_COMM 100 m | 91/100 | 991/1000 | 278 s | 1 | 13.6 m | 100/100 | 1000/1000 | 200 s | 0 | 23.4 m |
+| R_SAFE 30 m | 96/100 | 996/1000 | 312 s | 0 | 17.8 m | 100/100 | 1000/1000 | 213 s | 0 | 32.7 m |
+| T_MAX_BATTERY 15 min | 89/100 | 970/1000 | 297 s | 0 | 13.6 m | 99/100 | 999/1000 | 217 s | 0 | 22.8 m |
+| T_MAX_BATTERY 30 min | 93/100 | 993/1000 | 278 s | 0 | 13.6 m | 100/100 | 1000/1000 | 207 s | 0 | 22.8 m |
 
-Ahead or level in every condition. With a 30 m radio the final-submission version's delivery spots are out of range
-(reports only arrive when drones land); the merged version moves them closer (`UAVX_MULEADAPT`). With R_SAFE 30 m the
-merged version keeps 32.9 m; the final-submission version comes to 17.8 m. No unsafe episode on our side in any condition
-(R_COMM 40 combined seed 44 came to 18.9 m before the narrow avoid guard; 21.4 m with it).
+Ahead or level in every condition, no unsafe episode on our side. With a 30 m radio the final-submission version's
+delivery spots are out of range (reports only arrive when drones land); the merged version moves them closer
+(`UAVX_MULEADAPT`). With R_SAFE 30 m the merged version keeps 32.7 m; the final-submission version comes to 17.8 m.
 
-Result files: `results/org_categories_{r30_,r40_,r100_,}F_*.json` (final submission), `results/org_categories_{r30_O_rc30,r40_G2_rc40,r100_O_rc100,O_rs30,F2_b15,O_b30}.json` (merged).
+Result files: `results/org_categories_{r30_,r40_,r100_,}F_*.json` (final submission),
+`results/org_categories_{finv (seeds 40–49),r30_V_rc30,r40_V_rc40,r100_V_rc100,V_rs30,V_b15,V_b30}.json` (merged).
 
 ## Robustness sweep: random params.yaml values (400 cases)
 
@@ -121,21 +122,20 @@ No case crashed or hung.
 Operating envelope: **R_COMM ≥ 30 m**. Below that the delivery slots cannot be both inside radio reach of the GCS
 and clear of the pads and of each other (worst with a large R_SAFE), so reports arrive only when drones land and the
 GCS area gets crowded. The sweep found one real gap inside the tested range, fixed (vertical safety net, R_SAFE 16 m);
-most cases ran with that fix. Result file: `results/fuzz_29nov.jsonl`.
+most cases ran with that fix. This sweep ran at 10 m/s, before the speed change; a 200-case re-run at 12 m/s inside
+the envelope (R_COMM 30–120) is in progress. Result file: `results/fuzz_29nov.jsonl`.
 
-## Fresh seeds 40–79 (400 runs each, never used before)
+## Fresh seeds 40–79 (400 runs each, never used for tuning)
 
-Run once each: these 40 worlds were never used for tuning or for choosing between variants. Merged = current
-defaults except the GCS radio-down fix, added afterwards (on seeds 0–39 that fix changed the timing of 9 combined runs
-and no pass/fail; the merged-span fix only acts when two UAVs are presumed lost at once).
+These 40 worlds were never used for tuning or for choosing between variants. Merged = current defaults.
 
 | Metric | Final submission | **Merged** |
 |---|---|---|
-| Runs passing every check | 366/400 (91.5%) | **390/400 (97.5%)** |
-| Sites found and reported | 3963/4000 | 3989/4000 |
-| Site appears → report at GCS (mean) | 318 s | 261 s |
-| Reports within 10 s of sending | 99.3% | 99.2% |
-| Closest approach between any two UAVs | 9.2 m | 22.9 m |
+| Runs passing every check | 366/400 (91.5%) | **395/400 (98.8%)** |
+| Sites found and reported | 3963/4000 | 3994/4000 |
+| Site appears → report at GCS (mean) | 318 s | 217 s |
+| Reports within 10 s of sending | 99.3% | 98.7% |
+| Closest approach between any two UAVs | 9.2 m | 22.8 m |
 | Safety violations / batteries depleted | 0 / 0 | 0 / 0 |
 
 | Category | Final submission | **Merged** |
@@ -145,28 +145,44 @@ and no pass/fail; the merged-span fix only acts when two UAVs are presumed lost 
 | double_failure | 33 | **40** |
 | failsafe_failure | 35 | **40** |
 | uav_radio_outage | 40 | 40 |
-| swarm_blackout | 40 | 39 |
-| gcs_blackout | 40 | 39 |
+| swarm_blackout | 40 | 40 |
+| gcs_blackout | 40 | 40 |
 | packet_loss | 39 | **40** |
 | battery_fault | 39 | **40** |
-| combined | 25 | **32** |
+| combined | 25 | **35** |
 
-Ahead in 6 categories, level in 2, behind in 2 by one run each. Both are seed 78: a site (T8) on the southern half of a
-far pass that its searcher kept re-entering from the north end after each mule trip (pass starvation, see known limits).
+Ahead in 6 categories, level in 4, behind in none (at 10 m/s, 390/400, it was behind by one run in the two blackout
+categories on seed 78, pass starvation; at 12 m/s that run passes).
 
-Result files: `results/org_categories_fin_friend.json` (final submission), `results/org_categories_fin_ours.json` (merged).
+Result files: `results/org_categories_fin_friend.json` (final submission), `results/org_categories_finv.json` (merged;
+at 10 m/s: `fin_ours.json`).
+
+## Cruise speed
+
+| Seeds 0–39 (400 runs) | 10 m/s | **12 m/s (default)** | 14 m/s |
+|---|---|---|---|
+| Runs passing every check | 391 | 392 | 397 |
+| Site appears → report at GCS | ~250 s | ~207 s | ~179 s |
+| Closest approach | 22.9 m | 22.8 m | 22.7 m |
+| Safety violations / depleted batteries | 0 / 0 | 0 / 0 | 0 / 0 |
+
+14 m/s is better again in this simulator, but the battery model charges per minute of flight (faster flight is free
+here, not on a real airframe) and the camera sees each marker for fewer frames (~25–35 per pass at 10 Hz). The Gazebo
+camera flyovers were measured at 8.5 m/s; confirm detection at 12 m/s there before the final run (`docs/UBUNTU_TODO.md`).
+`UAVX_SPEED=10` restores the old speed. Files: `sp12`, `hsp12`, `sp14`, `hsp14`.
 
 ## Known limits
 
-- **Report time (~250 s vs ~200 s for the best known team).** ~170 s is waiting to be seen (a strip is 140 m × 970 m, one lap ~210 s at 10 m/s); ~70 s is carrying the report up to 1.1 km home.
+- **Report time (~207 s vs ~200 s for the best known team).** Most of it is waiting to be seen (a strip is 140 m × 970 m,
+  one lap ~175 s at 12 m/s); ~57 s is carrying the report up to 1.1 km home.
 - **A silent failure with no standby left** (both failures in a double/combined run): the strip waits for the GCS battery bound, up to ~15 min.
   The if-lost briefing only helps a neighbour that was in contact after the failed UAV became overdue; a neighbour that
-  left earlier still learns of the merge at its next contact. Of the 9 failures left in 400 runs, the ones traced
+  left earlier still learns of the merge at its next contact. Of the failures left (8 in 400 runs), the ones traced
   (double_failure 8, 33; combined 12, 15) are of this kind: a failsafe out of range that nobody heard, or a site
   that appeared in a strip merged into a neighbour that did not know yet.
 - **Pass starvation:** a far searcher that finds a site, flies home with it and comes back re-enters the pass
-  from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78:
-  T8 unseen for 1000 s). Resuming the pass where it was left (`UAVX_RESUME=1`) fixes this and gains 3 runs in 600, but
+  from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78 at
+  10 m/s: T8 unseen for 1000 s; it passes at 12 m/s). Resuming the pass where it was left (`UAVX_RESUME=1`) fixes this and gains 3 runs in 600, but
   45 more reports miss the 10 s rule, so it stays off (tried-and-rejected table).
 - **R_COMM below 30 m:** outside the tested envelope (robustness sweep: 16/40 pass, 6 runs with a separation episode).
   The delivery slots cannot be both in radio reach and clear of the pads; reports arrive when drones land.

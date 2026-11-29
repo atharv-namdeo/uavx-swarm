@@ -88,6 +88,9 @@ _Pending: rounds 18n (final submission) and 20 (merged), running._
 
 - **Report time (~250 s vs ~200 s for the best known team).** ~170 s is waiting to be seen (a strip is 140 m × 970 m, one lap ~210 s at 10 m/s); ~70 s is carrying the report up to 1.1 km home.
 - **A silent failure with no standby left** (both failures in a double/combined run): the strip waits for the GCS battery bound, up to ~15 min.
+  The if-lost briefing only helps a neighbour that was in contact after the failed UAV became overdue; a neighbour that
+  left earlier still learns of the merge at its next contact (the 9 failures left in 400 runs are all of this kind,
+  or a site that appeared late in a merged two-strip span).
 - **R_COMM below ~28 m:** even the close slots leave the clean radio band.
 
 ## How to run

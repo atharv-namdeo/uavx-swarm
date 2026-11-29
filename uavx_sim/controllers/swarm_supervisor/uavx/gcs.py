@@ -166,7 +166,47 @@ class GroundStation:
             self.slot_cmd_seq[uid] = (task, seq)
         return {"seq": seq, "t_sent": now, "expiry": now + C.COMMAND_EXPIRY, "task": task,
                 "delivered": self.delivered_ids(), "drain": uid in self.drain,
-                "relieves": getattr(self, "relief_of", {}).get(uid)}
+                "relieves": getattr(self, "relief_of", {}).get(uid),
+                "book": ((now, {u: t for u, t in self.tasks.items()
+                                if t is not None and t[0] == A.SEARCH and t[2] is not None and len(t[2]) == 3})
+                         if C.SPAN_GOSSIP else None),
+                "if_lost": self._if_lost(uid, now) if C.IF_LOST else None}
+
+    def _if_lost(self, uid, now):
+        """IF_LOST: with no standby left, a silent searcher's strips go to a neighbour only
+        when the GCS presumes it lost (its battery bound), and that neighbour is usually out
+        of range by then: it swept its old span for up to ~15 min more (double_failure seed 11).
+        So every command to a searcher says in advance which silent neighbours' strips it takes
+        if it hears nothing newer by their presumption time: [(t_presume, merged search task)]."""
+        if not C.STABLE_LANES or uid not in self.lane_of:
+            return None
+        t = self.tasks.get(uid)
+        if t is None or t[0] != A.SEARCH or t[2] is None or len(t[2]) != 3:
+            return None
+        def standby(v):                           # in contact, no strips: it will take (or shadow) them
+            k = self.known.get(v)
+            return v not in self.lane_of and k is not None and not k["lost"] and k["status"] != A.EMERGENCY
+        if C.IF_LOST == 1 and any(standby(v) for v in range(1, C.NUM_UAVS + 1)):
+            return None
+        shadowed = set(getattr(self, "shadow_of", {}).values())
+        lost = sorted((self.known[u]["last_seen"] + self._silence_allowed(u), u) for u in self.lane_of
+                      if u != uid and u in self.known and self.known[u]["lost"]
+                      and self.known[u]["status"] == A.ACTIVE and u not in shadowed)
+        lanes, out = dict(self.lane_of), []
+        for tp, u in lost:
+            a, b = lanes[u]
+            live = sorted(((v, sp) for v, sp in lanes.items() if v != u), key=lambda kv: kv[1][0])
+            left = [v for v, sp in live if sp[1] < a]
+            right = [v for v, sp in live if sp[0] > b]
+            cand = ([left[-1]] if left else []) + ([right[0]] if right else [])
+            if not cand:
+                continue
+            v = min(cand, key=lambda x: lanes[x][1] - lanes[x][0])
+            lanes[v] = (min(lanes[v][0], a), max(lanes[v][1], b))
+            del lanes[u]
+            if v == uid:
+                out.append((round(tp, 1), u, (A.SEARCH, None, ("S", lanes[uid], t[2][2]))))
+        return out or None
 
     def task_acknowledged(self, uid):
         """True if a heartbeat shows `uid` applied a command carrying its

@@ -550,6 +550,13 @@ class SwarmSim:
                             y.status = A.RTH
                         x.relief_pending = None
                         y._say(f"relieved on its strips by UAV{x.id} -> home for a battery swap")
+                if C.SPAN_GOSSIP:
+                    for src, dst in ((a, b), (b, a)):
+                        if src.book is not None and (dst.book is None or src.book[0] > dst.book[0]):
+                            dst.book = src.book
+                    for x, y in ((a, b), (b, a)):
+                        if x.adopt_book(y.id, now):
+                            self.__dict__.setdefault("book_adopted", []).append((round(now, 1), x.id, y.id))
                 acked = a.det_acked | b.det_acked
                 a.det_acked |= acked
                 b.det_acked |= acked
@@ -655,6 +662,15 @@ class SwarmSim:
                         ux, uy = _away(sx, sy, h, o.id)
                         push = 10.0 * (C.EMERGENCY_KEEPOUT - h) / C.EMERGENCY_KEEPOUT + 2.0
                         o.avoid = (o.avoid[0] + ux * push, o.avoid[1] + uy * push)
+                if (C.EMERGENCY_SEP and C.R_SAFE and h < C.R_SAFE + 12.0 and dz < C.R_SAFE
+                        and (a.status == A.EMERGENCY) != (b.status == A.EMERGENCY)):
+                    # A failsafe descent can't manoeuvre: the other UAV alone keeps
+                    # R_SAFE, whether it is below the falling one or above it.
+                    o, e, sx, sy = (b, a, -dx, -dy) if a.status == A.EMERGENCY else (a, b, dx, dy)
+                    o.sep_from.append((e.pos[0], e.pos[1]))
+                    ux, uy = _away(sx, sy, h, o.id)          # unit vector e -> o
+                    out = 2.0 + 8.0 * max(0.0, C.R_SAFE + 12.0 - h) / 12.0
+                    o.avoid = (o.avoid[0] - uy * 3.0 + ux * out, o.avoid[1] + ux * 3.0 + uy * out)
                 if (C.R_SAFE and h < C.R_SAFE + 12.0 and dz < C.R_SAFE
                         and A.EMERGENCY not in (a.status, b.status)):
                     # R_SAFE assurance: inside R_SAFE + 8 m neither UAV may close in

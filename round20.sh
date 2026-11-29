@@ -1,5 +1,5 @@
 # Round 20: merged defaults on fresh seeds 40-79 + stress tests (seeds 40-49), after round 18n
-until grep -q ROUND18N_DONE round18n.out; do sleep 30; done
+until grep -q ROUND18N_DONE round18n.out && [ -f GO20 ]; do sleep 30; done
 V=/tmp/claude-0/-home-user/16c4a180-a225-5315-8e13-e30b6cb66c0e/scratchpad/venv_swarm/bin
 P=/home/user/uavx-swarm-work/uavx_sim/tools/params
 cd /home/user/uavx-swarm-work/uavx_sim

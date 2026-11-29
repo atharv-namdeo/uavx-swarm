@@ -255,6 +255,9 @@ class Uav:
         self.neighbours = set()              # UAV ids in direct radio reach (beacons), set by the sim
         self.shadow_report = None            # (task id, "met" | "not_met", owner, s swept, t on strip) after a shadow
         self._shadow_on = None               # time this UAV first reached the strip it shadows
+        self.book = None                     # (t, {uid: search task}) newest GCS strip book heard (SPAN_GOSSIP)
+        self.task_t = -1.0                   # send time of the newest GCS command applied
+        self.if_lost = None                  # [(t, owner, task)]: take owner's strips at t if no newer command (IF_LOST)
         self.log = None                      # callable(msg), injected by the sim
         self.ground = lambda x, y: 0.0       # terrain height, injected by the sim
 
@@ -331,6 +334,11 @@ class Uav:
         self.cmd_seq = cmd["seq"]
         self.cmd_rx += 1
         self.last_heard_gcs = now
+        self.task_t = cmd.get("t_sent", now)
+        self.if_lost = cmd.get("if_lost")
+        bk = cmd.get("book")
+        if bk is not None and (self.book is None or bk[0] > self.book[0]):
+            self.book = bk
         self.data -= cmd["delivered"]
         self.det_acked |= cmd["delivered"] & self.det.keys()   # GCS has these targets
         self.forwarding = not cmd.get("drain", False)
@@ -352,6 +360,21 @@ class Uav:
             self.survey_timer = 0.0
             self.task = task
             self.sw_idx = None                # pick the nearest waypoint of the new lane
+        return True
+
+    def adopt_book(self, src, now):
+        """SPAN_GOSSIP: a plain searcher out of GCS contact whose strips the GCS has
+        changed since its last command (a lost neighbour's strips merged in) takes the
+        new span from a strip book another UAV carried out from the GCS."""
+        bk = self.book
+        if (bk is None or bk[0] <= self.task_t or self.status != ACTIVE or self.task[0] != SEARCH
+                or self.task[2] is None or len(self.task[2]) != 3):
+            return False
+        new = bk[1].get(self.id)
+        if new is None or new == self.task or new[0] != SEARCH or len(new[2]) != 3:
+            return False
+        self.task, self.task_t, self.sw_idx = new, bk[0], None
+        self._say(f"new strips {new[2][1][0]}-{new[2][1][1]} from UAV{src} (GCS book of t={bk[0]:.0f}s)")
         return True
 
     def receive_task(self, task, delivered, now):
@@ -393,6 +416,17 @@ class Uav:
         if self.status in (READY, SERVICE):
             self._on_pad(dt)
             return
+
+        if (self.if_lost and self.status == ACTIVE and self.task[0] == SEARCH
+                and self.task[2] is not None and len(self.task[2]) == 3):
+            due = [e for e in self.if_lost if now >= e[0] and self.task_t < e[0]]
+            if due:
+                tp, owner, task = max(due)
+                self.if_lost = [e for e in self.if_lost if e[0] > tp]
+                if task != self.task:
+                    self.task, self.sw_idx = task, None
+                    self._say(f"no word from the GCS since UAV{owner} was due home -> "
+                              f"takes its strips too ({task[2][1][0]}-{task[2][1][1]}), as briefed")
 
         # Airborne: onboard safety checks first.
         # Battery failsafe (ArduPilot FS_BATT "Land"): if even the reserve cannot
@@ -667,6 +701,16 @@ class Uav:
                 # sites often restarts its nearer pass after every trip and its farther pass
                 # can go unswept for 15+ min (combined seed 9: T2, never seen in 2600 s)
                 self._resume = (q0[1], getattr(self, "_on_pass_at", q0[0]))
+            elif C.PASS_CREDIT and q0 is not None and q0[3]:
+                # left the pass part-way: credit the part swept, so the next pick is the other
+                # pass instead of this one's start again (combined seed 9: a far searcher that
+                # found a site on the first stretch of its nearer pass after every mule trip
+                # never flew its other pass, and T2 there went unseen for 1000 s)
+                ln = math.dist(q0[0], q0[1]) or 1.0
+                f = min(1.0, math.dist(q0[0], getattr(self, "_on_pass_at", q0[0])) / ln)
+                key = round(q0[1][0])
+                old = max(0.0, self._pass_seen.get(key, -1.0))
+                self._pass_seen[key] = old + f * (self._last_search - old)
             self._lane_q = None                  # back from an interruption: re-pick the stalest pass
         self._last_search = now
         passes = [(wps[i], wps[i + 1]) for i in range(0, len(wps), 2)]

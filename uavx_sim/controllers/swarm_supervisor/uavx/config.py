@@ -270,6 +270,10 @@ MULE_DEFER_S = None         # searcher out of GCS range with a new detection kee
 SPAN_PUSH = False           # STABLE_LANES: update an out-of-contact searcher's task when its span changes
 PASS_RESUME = False         # STABLE_LANES: after an interruption, resume a part-swept pass where it was left
 SHADOW_MET_ALIVE = False    # shadow selection counts silence from when a shadow last met the owner
+SPAN_GOSSIP = False         # GCS strip book in every command, passed UAV to UAV: an out-of-range searcher learns a merged span
+PASS_CREDIT = False         # STABLE_LANES: a pass left part-way counts as part-swept when picking the stalest pass
+IF_LOST = False             # no standby left: commands carry "if UAVx is not heard by t, take its strips too"
+EMERGENCY_SEP = False       # R_SAFE hold also around a failsafe descent (from above as well as below)
 MULE_DEFER_MIN_D = 0.0      # ... only when the trip back is longer than this (m): near strips deliver at once
 ROT_KEEP = 0                # rotation never takes the last ROT_KEEP standbys (kept for priority / failures)
 ROT_GAP_S = 0.0             # s between rotation reliefs
@@ -487,6 +491,10 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         SPAN_PUSH = _os.environ.get("UAVX_SPANPUSH", "1") == "1"
         PASS_RESUME = _os.environ.get("UAVX_RESUME", "0") == "1"
         SHADOW_MET_ALIVE = _os.environ.get("UAVX_METALIVE", "0") == "1"
+        EMERGENCY_SEP = _os.environ.get("UAVX_EMSEP", "1") == "1"
+        SPAN_GOSSIP = _os.environ.get("UAVX_SPANGOSSIP", "0") == "1"
+        PASS_CREDIT = _os.environ.get("UAVX_CREDIT", "0") == "1"
+        IF_LOST = int(_os.environ.get("UAVX_IFLOST", "0"))     # 1: only with no standby in contact, 2: always
         # contact points within radio range of the GCS but clear of the pads
         # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
         # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so

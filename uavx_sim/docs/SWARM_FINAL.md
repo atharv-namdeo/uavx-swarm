@@ -105,6 +105,24 @@ merged version keeps 32.9 m; the final-submission version comes to 17.8 m. No un
 
 Result files: `results/org_categories_{r30_,r40_,r100_,}F_*.json` (final submission), `results/org_categories_{r30_O_rc30,r40_G2_rc40,r100_O_rc100,O_rs30,F2_b15,O_b30}.json` (merged).
 
+## Robustness sweep: random params.yaml values (400 cases)
+
+`tools/fuzz_params.py --cases 400 --seed 1`: each case draws R_COMM 20–120 m, R_SAFE 10–40 m and T_MAX_BATTERY
+10–40 min at random, a random organiser category and a new world (seeds 1000–1399), and runs in its own process.
+No case crashed or hung.
+
+| Region | Cases | Safety violations | Pass | All landed | Sites | Closest approach |
+|---|---|---|---|---|---|---|
+| **R_COMM ≥ 30 m** (any R_SAFE 10–40, any battery 10–40 min) | 360 | **0** | 349 (96.9%) | 360 | 3589/3600 | ≥ R_SAFE + 0.8 m |
+| &nbsp;&nbsp;R_COMM ≥ 30, R_SAFE ≥ 30 m | 119 | 0 | 118 | 119 | 1189/1190 | |
+| &nbsp;&nbsp;R_COMM ≥ 30, battery ≤ 15 min | 65 | 0 | 65 | 65 | 650/650 | |
+| R_COMM < 30 m | 40 | 6 | 16 | 28 | 331/400 | down to R_SAFE − 4.4 m |
+
+Operating envelope: **R_COMM ≥ 30 m**. Below that the delivery slots cannot be both inside radio reach of the GCS
+and clear of the pads and of each other (worst with a large R_SAFE), so reports arrive only when drones land and the
+GCS area gets crowded. The sweep found one real gap inside the tested range, fixed (vertical safety net, R_SAFE 16 m);
+most cases ran with that fix. Result file: `results/fuzz_29nov.jsonl`.
+
 ## Fresh seeds 40–79 (400 runs each, never used before)
 
 Run once each: these 40 worlds were never used for tuning or for choosing between variants. Merged = current
@@ -150,7 +168,8 @@ Result files: `results/org_categories_fin_friend.json` (final submission), `resu
   from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78:
   T8 unseen for 1000 s). Resuming the pass where it was left (`UAVX_RESUME=1`) fixes this and gains 3 runs in 600, but
   45 more reports miss the 10 s rule, so it stays off (tried-and-rejected table).
-- **R_COMM below ~28 m:** even the close slots leave the clean radio band.
+- **R_COMM below 30 m:** outside the tested envelope (robustness sweep: 16/40 pass, 6 runs with a separation episode).
+  The delivery slots cannot be both in radio reach and clear of the pads; reports arrive when drones land.
 
 ## How to run
 

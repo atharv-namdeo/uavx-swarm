@@ -13,3 +13,6 @@ uavx_sim/results/gazebo_runs/*/detections/*.raw
 *.onnx
 .handoff.local
 handoff.json
+# in-progress robustness sweep output (the finished sweep is committed as results/fuzz_*.jsonl)
+uavx_sim/results/fuzz.jsonl
+/fuzz*.out

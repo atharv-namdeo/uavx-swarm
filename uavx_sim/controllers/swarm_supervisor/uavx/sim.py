@@ -649,6 +649,20 @@ class SwarmSim:
                         y.hold_vertical = True
                         if dz < 8.0 and h < 25.0:
                             y.back_off = True
+                if C.VSEP_GUARD and C.R_SAFE and h < C.R_SAFE and A.EMERGENCY not in (a.status, b.status):
+                    # Vertical safety net: inside R_SAFE horizontally, a UAV climbing or descending
+                    # toward another stops once they are within R_SAFE + AVOID_GUARD_M (3-D), and backs
+                    # off inside R_SAFE + 0.5. The 12 m yield above assumes R_SAFE <= ~18 m layers:
+                    # with R_SAFE 16, R_COMM 22 a mule arriving at cruise height over another mule at the
+                    # same slot was 17.8 m above it (no hold) and descended onto it (15.7 m).
+                    # It cannot act in a run that stays above R_SAFE + AVOID_GUARD_M.
+                    d3 = math.dist(a.pos, b.pos)
+                    if d3 < C.R_SAFE + C.AVOID_GUARD_M:
+                        for y_, o_ in ((a, b), (b, a)):
+                            if abs(y_.vdir) > 0.5 and y_.vdir * (o_.pos[2] - y_.pos[2]) > 0:
+                                y_.hold_vertical = True
+                                if d3 < C.R_SAFE + 0.5:
+                                    y_.back_off = True
                 if h < 25.0 and dz < 7.5:
                     # Horizontal yield: a levelled UAV doesn't close in on a
                     # UAV that is off its layer within 7.5 m of our altitude.

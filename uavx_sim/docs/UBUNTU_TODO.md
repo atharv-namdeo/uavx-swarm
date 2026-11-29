@@ -72,6 +72,13 @@ it into `uavx/comms.py` (`loss_prob`) as a calibrated profile.
 - Log format for communication metrics; how the Docker image is launched and on what GPU.
 - Where is the 10 s clock measured (detection instant and receipt instant)?
 
+## 6b. Before the final Gazebo run (added 29 Nov)
+
+- `python3 uavx_sim/gazebo/fake_sitl_run.py` first: the full client against 8 fake ArduCopters, about a minute.
+- Cruise speed is now 12 m/s (`UAVX_SPEED`; the client sets `WPNAV_SPEED` 1200). The camera flyovers in
+  `docs/GAZEBO.md` were at 8.5 m/s (39-57 frames per marker pass): repeat one `cam_test.py` flyover at 12 m/s and
+  check markers are still decoded (expected ~28-40 frames per pass). If not, run with `UAVX_SPEED=10`.
+
 ## 7. Submission checklist (Azlaan sends)
 
 - [ ] Final source code at one commit, with the commit hash written in the report

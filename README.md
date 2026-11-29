@@ -68,6 +68,7 @@ Current defaults (organiser profile, `config.py`):
 |---|---|---|
 | `UAVX_N`, `UAVX_SPARES` | fleet size, standby UAVs | 8, 1 |
 | `UAVX_BASEALT` | search altitude (m): 2 passes per strip | 25 |
+| `UAVX_SPEED` | cruise speed (m/s); the Gazebo client sets `WPNAV_SPEED` from it | 12 |
 | `UAVX_DURATION` | search time (s) | 2500 |
 | `UAVX_SWAP` | battery swap time on the pad (s) | 120 |
 | `UAVX_PRIORITY` | priority tasks (organisers: none) | 0 |
@@ -79,6 +80,7 @@ Current defaults (organiser profile, `config.py`):
 | `UAVX_SPANPUSH` | a merged span goes into the neighbour's next command at once | 1 |
 | `UAVX_IFLOST` | searchers are told in advance which overdue neighbour's strips to take, and when | 2 |
 | `UAVX_EMSEP` | R_SAFE kept around a failsafe descent, from above too | 1 |
+| `UAVX_KEEPLAND` | near a failsafe descent above: finish landing / hold, never climb toward it; apron owner yields | 1 |
 | `UAVX_DEAF` | GCS radio-down time does not count toward presuming a UAV lost | 1 |
 | `UAVX_AVOIDGUARD`, `UAVX_VSEP` | safety nets: no push or climb/descent toward a UAV already inside R_SAFE + 1.5 m | 2, 1 |
 | `UAVX_GOSSIP` | UAVs in reach swap undelivered detections | 1 |

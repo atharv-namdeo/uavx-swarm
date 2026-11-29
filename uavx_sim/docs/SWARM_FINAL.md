@@ -82,7 +82,35 @@ _Pending: rounds 17f (final submission) and 20 (merged), running._
 
 ## Fresh seeds 40–79 (400 runs each, never used before)
 
-_Pending: rounds 18n (final submission) and 20 (merged), running._
+Run once each, after every setting above was fixed: these 40 worlds were never used for tuning or for choosing
+between variants. Merged = current defaults (with the failsafe-descent separation and the if-lost briefing).
+
+| Metric | Final submission | **Merged** |
+|---|---|---|
+| Runs passing every check | 366/400 (91.5%) | **390/400 (97.5%)** |
+| Sites found and reported | 3963/4000 | 3989/4000 |
+| Site appears → report at GCS (mean) | 318 s | 261 s |
+| Reports within 10 s of sending | 99.3% | 99.2% |
+| Closest approach between any two UAVs | 9.2 m | 22.9 m |
+| Safety violations / batteries depleted | 0 / 0 | 0 / 0 |
+
+| Category | Final submission | **Merged** |
+|---|---|---|
+| baseline | 40 | 40 |
+| uav_failure | 35 | **40** |
+| double_failure | 33 | **40** |
+| failsafe_failure | 35 | **40** |
+| uav_radio_outage | 40 | 40 |
+| swarm_blackout | 40 | 39 |
+| gcs_blackout | 40 | 39 |
+| packet_loss | 39 | **40** |
+| battery_fault | 39 | **40** |
+| combined | 25 | **32** |
+
+Ahead in 6 categories, level in 2, behind in 2 by one run each. Both are seed 78: a site (T8) on the southern half of a
+far pass that its searcher kept re-entering from the north end after each mule trip (pass starvation, see known limits).
+
+Result files: `results/org_categories_fin_friend.json` (final submission), `results/org_categories_fin_ours.json` (merged).
 
 ## Known limits
 

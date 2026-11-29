@@ -122,8 +122,10 @@ No case crashed or hung.
 Operating envelope: **R_COMM ≥ 30 m**. Below that the delivery slots cannot be both inside radio reach of the GCS
 and clear of the pads and of each other (worst with a large R_SAFE), so reports arrive only when drones land and the
 GCS area gets crowded. The sweep found one real gap inside the tested range, fixed (vertical safety net, R_SAFE 16 m);
-most cases ran with that fix. This sweep ran at 10 m/s, before the speed change; a 200-case re-run at 12 m/s inside
-the envelope (R_COMM 30–120) is in progress. Result file: `results/fuzz_29nov.jsonl`.
+most cases ran with that fix. This sweep ran at 10 m/s. Result file: `results/fuzz_29nov.jsonl`.
+
+**Re-run at 12 m/s (current defaults) inside the envelope** (`--cases 200 --seed 2 --seed0 2000 --rcomm 30,120`):
+200 cases, no crash, **0 safety violations**, 197/200 pass, 200/200 landed, 1995/2000 sites, site → GCS 220 s, closest approach ≥ R_SAFE + 1.3 m (R_SAFE ≥ 30 m: 62/64 pass). Result file: `results/fuzz12_29nov.jsonl`.
 
 ## Fresh seeds 40–79 (400 runs each, never used for tuning)
 

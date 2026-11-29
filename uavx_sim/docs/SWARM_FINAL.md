@@ -83,13 +83,14 @@ runs whose timing moved with the GCS radio-down fix, none changing pass/fail). B
 ## Stress tests: params.yaml changed (seeds 40–49, 100 runs per condition)
 
 Each condition: seeds 40–49 × 10 categories = 100 runs, same seeds for both versions. "unsafe" = controller-caused
-episodes below R_SAFE plus collisions. Merged = current defaults (T_MAX 15 min and R_COMM 40 re-run with the GCS fixes).
+episodes below R_SAFE plus collisions. Merged = current defaults (T_MAX 15 min re-run with the GCS fixes, R_COMM 40 with
+the GCS fixes and the avoid guard; in every other condition no run came within R_SAFE + 1.5 m, so the guard changes nothing there).
 
 | Condition | Final submission: pass | sites | site→GCS | unsafe | min sep | **Merged**: pass | sites | site→GCS | unsafe | min sep |
 |---|---|---|---|---|---|---|---|---|---|---|
 | params.yaml as given (R_COMM 50, R_SAFE 20, 20 min) | 92/100 | 991/1000 | 292 s | 0 | 13.6 m | 97/100 | 997/1000 | 255 s | 0 | 23.5 m |
 | R_COMM 30 m | 48/100 | 918/1000 | 737 s | 6 | 18.3 m | 97/100 | 997/1000 | 271 s | 0 | 22.3 m |
-| R_COMM 40 m | 86/100 | 982/1000 | 383 s | 0 | 12.8 m | 97/100 | 997/1000 | 256 s | 1 | 18.9 m |
+| R_COMM 40 m | 86/100 | 982/1000 | 383 s | 0 | 12.8 m | 97/100 | 997/1000 | 256 s | 0 | 21.4 m |
 | R_COMM 100 m | 91/100 | 991/1000 | 278 s | 1 | 13.6 m | 100/100 | 1000/1000 | 241 s | 0 | 22.9 m |
 | R_SAFE 30 m | 96/100 | 996/1000 | 312 s | 0 | 17.8 m | 97/100 | 997/1000 | 259 s | 0 | 32.9 m |
 | T_MAX_BATTERY 15 min | 89/100 | 970/1000 | 297 s | 0 | 13.6 m | 99/100 | 999/1000 | 254 s | 0 | 22.9 m |
@@ -97,10 +98,10 @@ episodes below R_SAFE plus collisions. Merged = current defaults (T_MAX 15 min a
 
 Ahead or level in every condition. With a 30 m radio the final-submission version's delivery spots are out of range
 (reports only arrive when drones land); the merged version moves them closer (`UAVX_MULEADAPT`). With R_SAFE 30 m the
-merged version keeps 32.9 m; the final-submission version comes to 17.8 m. The one unsafe episode on our side is
-R_COMM 40 combined seed 44 (18.9 m, a crowd at the GCS; see known limits).
+merged version keeps 32.9 m; the final-submission version comes to 17.8 m. No unsafe episode on our side in any condition
+(R_COMM 40 combined seed 44 came to 18.9 m before the narrow avoid guard; 21.4 m with it).
 
-Result files: `results/org_categories_{r30_,r40_,r100_,}F_*.json` (final submission), `results/org_categories_{r30_O_rc30,r40_F2_rc40,r100_O_rc100,O_rs30,F2_b15,O_b30}.json` (merged).
+Result files: `results/org_categories_{r30_,r40_,r100_,}F_*.json` (final submission), `results/org_categories_{r30_O_rc30,r40_G2_rc40,r100_O_rc100,O_rs30,F2_b15,O_b30}.json` (merged).
 
 ## Fresh seeds 40–79 (400 runs each, never used before)
 

@@ -29,7 +29,7 @@ What that broke, and what we changed:
 |---|---|---|
 | Our fence was one rectangle (x −640..500, y ±500): it allowed the ground west of the corridor beside the apron, now outside. Our mule contact slots (−625, ±32) and the final-submission version's (−615, ±42) are both **outside the new fence** (\|y\| > 21 west of x −600): a mule would hover outside the geofence for the whole mission. | The fence is the union of the corridor + forest and the apron (`config.FENCE_RECTS`). Every waypoint is clamped to the nearest point inside the union, and the geofence check counts any UAV position outside it. | `UAVX_FENCE2=1` |
 | Fixed slot positions cannot suit every R_COMM the judges may pick. | The two mule slots are computed at start-up from R_COMM, R_SAFE, the pads in use and the fence (`config._fence_slots`): as far toward the forest as 0.7 R_COMM of the GCS antenna allows (3-D), R_SAFE + 2 m from every pad in use, mirrored in y, 3 m inside the fence. R_COMM 100: (−547, ±11) at 12 m, 59 m from the nearest pad. R_COMM 50: (−584, ±11) at 12 m. R_COMM 40: (−582, ±11) at 10 m. R_COMM 150: (−520, ±11). | `UAVX_MULEFIX=1` |
-| R_COMM 30: no slot is both in reach and clear of the pads, so the slots fall back to the apron itself, (−627, ±11) at 15 m. In gcs_blackout seed 44 a UAV was pinned in the apron's fence corner for 190 s, 18 m from the UAV cleared to land, which had right of way and never yielded (17.3 m, a controller-caused episode). | When the slots are on the apron (R_COMM below 32 m), the UAV cleared for the apron keeps right of way only on its final descent / climb-out over its own pad; elsewhere it yields like everyone else. That run: 29.9 m; combined seed 42 (not landed before): 29.2 m, landed. Off for every R_COMM ≥ 32 m, so no other result changes. | `UAVX_APRONFINAL=1` (auto) |
+| R_COMM 30: no slot is both in reach and clear of the pads, so the slots fall back to the apron itself, (−627, ±11) at 15 m. In gcs_blackout seed 44 a UAV was pinned in the apron's fence corner for 190 s, 18 m from the UAV cleared to land, which had right of way and never yielded (17.3 m, a controller-caused episode). | When the slots are on the apron (R_COMM below 32 m), the UAV cleared for the apron keeps right of way only when it is right over its own pad (within 3 m, at any height, so it can start its descent); elsewhere it yields like everyone else. A first version gave right of way only once it was below its layer: it could then never start the descent while others held ~60 m away on lower layers (R_COMM 30 baseline seed 50: 225 s over its pad, then 3 battery landings). R_COMM 30, seeds 40–59: 189 → 195/200, closest approach 17.3 → 25.2 m, no stranded UAV. Off for every R_COMM ≥ 32 m, so no other result changes. | `UAVX_APRONFINAL=1` (auto) |
 | The apron is now a dead end (30 m × 42 m, fenced on three sides). The first re-validation (round 36) found a deadlock: a UAV that had just taken off released the apron 35 m from its pad, the GCS cleared a UAV flying head-on at it to land, and the lander (which never yields) pushed it back into the apron's fence corner (−630, −21). The lander then would not close in on it (hard floor), so neither moved; the rest of the fleet queued in the corridor until their batteries ran out and they landed in place (baseline seed 77 at R_COMM 100: 7 battery landings, 3 sites missed). Same pattern in 4 more runs (R_SAFE 30 failsafe 46/49, R_COMM 50 swarm_blackout 22, uav_radio_outage 77), some of which still counted as a pass. | Deadlock breaker: a lander at its layer that gets no closer to its pad for 15 s while another UAV is within R_SAFE + 3 m of it loses the clearance for 30 s (it goes to its holding point), so the pinned UAV can get out. All 5 runs: no stall, no battery landing. It acts only in a stall, so every run without one is unchanged. Results now also count battery landings in place (`battery_landings`) and withdrawn clearances (`apron_revokes`). | `UAVX_APRONFIX=1` |
 | `params.yaml` and the battery stress files had R_COMM 50. | `params.yaml` = the organisers' new `test/params.yaml`; `tools/params/batt*.yaml` R_COMM 100. | — |
 
@@ -41,20 +41,27 @@ collisions; fence = geofence violations under the new fence):
 |---|---|---|---|---|---|---|---|
 | R_COMM 100 (organisers' default), seeds 0–39 | 396/400 | 3995/4000 | 199 s | 0 | 22.0 m | 0 / 0 | 0 |
 | R_COMM 100, fresh seeds 40–79 (never tuned on) | 392/400 | 3992/4000 | 209 s | 0 | 22.4 m | 0 / 0 | 0 |
-| R_COMM 50, seeds 0–39 | pending | | | | | | |
-| R_COMM 30, seeds 40–59 (slots on the apron) | pending | | | | | | |
-| R_COMM 35, seeds 40–49 | pending | | | | | | |
-| R_COMM 40, seeds 40–49 | pending | | | | | | |
-| R_COMM 50, seeds 40–49 | pending | | | | | | |
-| R_COMM 150, seeds 40–49 | pending | | | | | | |
+| R_COMM 50, seeds 0–39 | 391/400 | 3989/4000 | 204 s | 0 | 22.0 m | 0 / 0 | 0 |
+| R_COMM 30, seeds 40–59 (slots on the apron) | 195/200 | 1995/2000 | 227 s | 0 | 25.2 m | 0 / 0 | 0 |
+| R_COMM 35, seeds 40–49 | 100/100 | 1000/1000 | 218 s | 0 | 22.6 m | 0 / 0 | 0 |
+| R_COMM 40, seeds 40–49 | 99/100 | 999/1000 | 216 s | 0 | 22.1 m | 0 / 0 | 0 |
+| R_COMM 50, seeds 40–49 | 99/100 | 999/1000 | 212 s | 0 | 22.8 m | 0 / 0 | 0 |
+| R_COMM 150, seeds 40–49 | 99/100 | 999/1000 | 195 s | 0 | 23.2 m | 0 / 0 | 0 |
 | R_SAFE 30 m, seeds 40–49 | 100/100 | 1000/1000 | 200 s | 0 | 32.5 m | 0 / 0 | 0 |
-| T_MAX_BATTERY 15 min, seeds 40–49 | pending | | | | | | |
-| T_MAX_BATTERY 30 min, seeds 40–49 | pending | | | | | | |
+| T_MAX_BATTERY 15 min, seeds 40–49 | 99/100 | 999/1000 | 210 s | 0 | 22.8 m | 0 / 0 | 0 |
+| T_MAX_BATTERY 30 min, seeds 40–49 | 100/100 | 1000/1000 | 207 s | 0 | 24.0 m | 0 / 0 | 0 |
 <!-- /nov30-table -->
 
 <!-- nov30-notes -->
-Unsafe = controller-caused episodes below R_SAFE plus collisions. Fence = geofence violations under the new fence. *Stranded = UAVs that landed in place because they could not reach home, outside the combined category (there the scripted −40 % battery fault does this by design).
+Unsafe = controller-caused episodes below R_SAFE plus collisions. Fence = geofence violations under the new fence. *Stranded = UAVs that landed in place because they could not reach home, outside the two categories with a scripted −40 % battery fault (battery_fault, combined), where the hit UAV does this by design.
+
+Final-submission version (branch `team-final`) under the new rules, R_COMM 100, seeds 0–9 (100 runs, new-fence check added to its metrics only): 100/100 runs with a geofence violation (its mule slots (−615, ±42) are outside the fence), 0/100 passing every check, closest approach 20.2 m.
 <!-- /nov30-notes -->
+
+Same pass counts as before the apron fix wherever no stall happened (every set within ±0, R_COMM 100 fresh seeds 390 → 392:
+the two deadlock runs, baseline and uav_radio_outage seed 77, now pass). Result files: `results/org_categories_{r100_,}Y_*.json`
+and `r30_Z_rc30{,b}` (final code, rounds 40–41), `{r100_,r30_,r40_,r150_,}N_*`, `r100_{n100,hn100,finn}`, `{n50,hn50}` (round 36,
+before the apron fix), `r100_X_*` (round 39, `UAVX_APRONFIX=2`). Round scripts: `results/rounds/round36.sh`–`round41.sh`.
 
 ## Head to head, seeds 0–39 (400 runs each)
 
@@ -232,8 +239,12 @@ camera flyovers were measured at 8.5 m/s; confirm detection at 12 m/s there befo
   from its near end; if it keeps finding sites in that first stretch, the rest of the pass waits (fresh seed 78 at
   10 m/s: T8 unseen for 1000 s; it passes at 12 m/s). Resuming the pass where it was left (`UAVX_RESUME=1`) fixes this and gains 3 runs in 600, but
   45 more reports miss the 10 s rule, so it stays off (tried-and-rejected table).
-- **R_COMM below 30 m:** outside the tested envelope (robustness sweep: 16/40 pass, 6 runs with a separation episode).
-  The delivery slots cannot be both in radio reach and clear of the pads; reports arrive when drones land.
+- **Short radio under the new fence:** below R_COMM 32 m the only delivery slots in reach are on the apron itself, among the
+  pads, so the apron gets crowded; R_COMM 30 is tested (195/200, no unsafe episode). Below 30 m is untested under the new
+  fence (old fence, robustness sweep: 16/40 pass, 6 runs with a separation episode).
+- **The apron is a 30 m × 42 m dead end:** with R_SAFE 20–30 m two UAVs at the same height cannot pass each other on it. The
+  deadlock breaker (`UAVX_APRONFIX`) resolves a stall in about 15 s plus the detour; it acted in 2–11 runs per 100 in the
+  tests above and every such run ended normally. Watch the first battery-swap wave in Gazebo.
 
 ## How to run
 
@@ -242,5 +253,6 @@ cd uavx_sim
 python tools/org_categories.py --seeds 20                         # current defaults, seeds 0-19
 python tools/org_categories.py --seeds 20 --seed0 20 --tag holdout
 UAVX_RCOMM=30 python tools/org_categories.py --seeds 10 --seed0 40 --tag rc30
+UAVX_RCOMM=50 python tools/org_categories.py --seeds 20 --tag n50              # R_COMM 50 (the old default)
 python tools/targets.py results/org_categories.json results/org_categories_holdout.json
 ```

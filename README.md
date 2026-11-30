@@ -25,16 +25,11 @@ and the fence (both teams' old slots were outside the new fence). Re-validated u
 |---|---|---|---|---|---|---|---|
 | R_COMM 100 (organisers' default), seeds 0–39 | 396/400 | 3995/4000 | 199 s | 0 | 22.0 m | 0 / 0 | 0 |
 | R_COMM 100, fresh seeds 40–79 (never tuned on) | 392/400 | 3992/4000 | 209 s | 0 | 22.4 m | 0 / 0 | 0 |
-| R_COMM 50, seeds 0–39 | pending | | | | | | |
-| R_COMM 30, seeds 40–59 (slots on the apron) | pending | | | | | | |
-| R_COMM 35, seeds 40–49 | pending | | | | | | |
-| R_COMM 40, seeds 40–49 | pending | | | | | | |
-| R_COMM 50, seeds 40–49 | pending | | | | | | |
-| R_COMM 150, seeds 40–49 | pending | | | | | | |
-| R_SAFE 30 m, seeds 40–49 | 100/100 | 1000/1000 | 200 s | 0 | 32.5 m | 0 / 0 | 0 |
-| T_MAX_BATTERY 15 min, seeds 40–49 | pending | | | | | | |
-| T_MAX_BATTERY 30 min, seeds 40–49 | pending | | | | | | |
+| R_COMM 50, seeds 0–39 | 391/400 | 3989/4000 | 204 s | 0 | 22.0 m | 0 / 0 | 0 |
+| params.yaml changed: R_COMM 30/35/40/50/150, R_SAFE 30, battery 15/30 min (100–200 runs each) | 97.5 % (R_COMM 30) to 100 % | | | 0 | | 0 / 0 | 0 |
 <!-- /nov30-table -->
+
+*Stranded = a UAV that landed in place because it could not reach home (outside the scripted battery-fault categories). The final-submission version under the same new rules (R_COMM 100, 100 runs): its delivery slots (−615, ±42) are outside the new fence, so every run has a geofence violation (0/100 pass); report time 279 s.
 
 The comparison below was run under the 28 Nov rules (R_COMM 50, old fence), same code otherwise.
 

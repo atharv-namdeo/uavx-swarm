@@ -3,17 +3,45 @@
 PUSHPAK Grand Challenge 2026, GC-1 (Stage 2 submission due 2 Dec 2026).
 
 A search-and-report UAV swarm for the organisers' disaster world: 8 ArduCopter drones (7 searchers
-plus 1 standby), a 1 km × 1 km forest, a 50 m radio, R_SAFE 20 m and a 20 min battery. The same
+plus 1 standby), a 1 km × 1 km forest, a 100 m radio (organisers, 30 Nov; the judges will vary it), R_SAFE 20 m
+and a 20 min battery. The same
 swarm code runs in two places:
 
 - our fast Python simulator, for 110-run benchmarks;
 - the organisers' Gazebo + ArduPilot SITL world (`uavx_sim/gazebo/`), with real flight and real cameras.
 
-## Where things stand (29 Nov 2026)
+## Where things stand (30 Nov 2026)
 
 `main` = the merged version: the team's final-submission rules (organisers' 28 Nov answers: no priority tasks,
 120 s battery swap, Jetson-measured detector, 10 s rule from send) plus our swarm fixes, cruise 12 m/s. Full numbers, every fix,
 every rejected idea and the known limits: **`uavx_sim/docs/SWARM_FINAL.md`**.
+
+**Organisers' 30 Nov update** (R_COMM 100; geofence = forest + 100 m corridor + GCS apron, nothing else west of
+x = −600): the fence is modelled as that union, and the mule contact slots are now computed from R_COMM, R_SAFE, the pads
+and the fence (both teams' old slots were outside the new fence). Re-validated under the new rules, current defaults:
+
+<!-- nov30-table -->
+| Condition | Pass | Sites | Site→GCS | Unsafe | Closest | Fence / depleted |
+|---|---|---|---|---|---|---|
+| R_COMM 100 (organisers' default), seeds 0–19 | 198/200 | 1998/2000 | 202 s | 0 | 23.0 m | 0 / 0 |
+| R_COMM 100, seeds 20–39 | 198/200 | 1997/2000 | 195 s | 0 | 22.0 m | 0 / 0 |
+| R_COMM 100, fresh seeds 40–79 | pending | | | | | |
+| R_COMM 50, seeds 0–19 | 196/200 | 1995/2000 | 207 s | 0 | 22.4 m | 0 / 0 |
+| R_COMM 50, seeds 20–39 | 195/200 | 1994/2000 | 202 s | 0 | 22.0 m | 0 / 0 |
+| R_COMM 30 (before the apron rule) | 94/100 | 995/1000 | 235 s | 1 | 17.3 m | 0 / 0 |
+| R_COMM 30, apron rule | pending | | | | | |
+| R_COMM 30, apron rule, seeds 50–59 | pending | | | | | |
+| R_COMM 30, no apron rule, seeds 50–59 | pending | | | | | |
+| R_COMM 35 | pending | | | | | |
+| R_COMM 40 | 99/100 | 999/1000 | 216 s | 0 | 22.1 m | 0 / 0 |
+| R_COMM 50 | 99/100 | 999/1000 | 212 s | 0 | 22.8 m | 0 / 0 |
+| R_COMM 150 | 99/100 | 999/1000 | 195 s | 0 | 23.2 m | 0 / 0 |
+| R_SAFE 30 | 99/100 | 999/1000 | 201 s | 0 | 31.5 m | 0 / 0 |
+| T_MAX_BATTERY 15 min | 99/100 | 999/1000 | 210 s | 0 | 22.8 m | 0 / 0 |
+| T_MAX_BATTERY 30 min | 100/100 | 1000/1000 | 207 s | 0 | 24.0 m | 0 / 0 |
+<!-- /nov30-table -->
+
+The comparison below was run under the 28 Nov rules (R_COMM 50, old fence), same code otherwise.
 
 | Test (Python sim, organiser world, 10 trouble categories) | Final-submission version | **This version** |
 |---|---|---|
@@ -30,7 +58,7 @@ every rejected idea and the known limits: **`uavx_sim/docs/SWARM_FINAL.md`**.
 | Gazebo, 1–3 drones (25–27 Nov) | flight, camera detection (30/30 frames, 0.1 m error), fault drill (`uavx_sim/docs/GAZEBO.md`) |
 | Gazebo, full 8-drone mission | **not yet completed** in the real sim |
 | Jetson Orin Nano Super | ArUco 19 ms per frame (CPU); YOLOv8n TensorRT FP16 17 ms (`uavx_sim/docs/PERCEPTION.md`) |
-| Unit tests | 96 pass (9 added 29-30 Nov: strip merge, radio-down, vertical safety, keep-landing, fair play) |
+| Unit tests | 100 pass (13 added 29-30 Nov: strip merge, radio-down, vertical safety, keep-landing, fair play, fence slots) |
 
 ## Documents
 
@@ -49,7 +77,7 @@ every rejected idea and the known limits: **`uavx_sim/docs/SWARM_FINAL.md`**.
 ```bash
 cd uavx_sim
 python3 -m pip install -r requirements.txt
-python3 -m unittest discover -s tests                         # 96 tests, must say OK
+python3 -m unittest discover -s tests                         # 100 tests, must say OK
 UAVX_JOBS=8 python3 tools/org_categories.py --seeds 20        # 200-run category benchmark (seeds 0-19)
 python3 tools/org_categories.py --seeds 20 --seed0 20 --tag holdout
 python3 tools/targets.py results/org_categories.json results/org_categories_holdout.json
@@ -74,7 +102,9 @@ Current defaults (organiser profile, `config.py`):
 | `UAVX_SWAP` | battery swap time on the pad (s) | 120 |
 | `UAVX_PRIORITY` | priority tasks (organisers: none) | 0 |
 | `UAVX_ABORT` | lost-link return after this much silence (s) | 900 |
-| `UAVX_MULEFIX`, `UAVX_MULEADAPT` | delivery slots in radio range; closer and lower when R_COMM is short | 1, 1 |
+| `UAVX_MULEFIX`, `UAVX_MULEADAPT` | delivery slots in radio range, computed from R_COMM, R_SAFE, the pads and the fence | 1, 1 |
+| `UAVX_FENCE2` | geofence = forest + corridor + GCS apron (organisers, 30 Nov); 0 = the old single rectangle | 1 |
+| `UAVX_APRONFINAL` | when the slots must sit on the apron (R_COMM < 32 m), the UAV cleared to land keeps right of way only over its own pad | 1 (auto) |
 | `UAVX_EARLYSWAP` | whole-fleet early battery swap | 0 (off) |
 | `UAVX_RELIEF`, `UAVX_CIRC` | standby takes a strip over in the air; sweeps against the owner's direction | 1, 1 |
 | `UAVX_SHADOW`, `UAVX_SHADOWMAX` | standby shadows a searcher silent this long (s), for at most (s) | 300, 500 |
@@ -113,7 +143,7 @@ uavx_sim/
   gazebo/                              swarm_client (Gazebo/ArduPilot), mav (MAVLink drone), fly/cam/fault-drill tools,
                                        fake_sitl_run.py + fake_sitl/ (no-Gazebo smoke test of the client)
   tools/                               benchmarks (org_categories, targets, fuzz_params, version_stats, perception_eval), jetson/ scripts
-  tests/                               96 unit tests
+  tests/                               100 unit tests
   results/                             benchmark outputs, Gazebo run logs and frames, Jetson logs
   docs/                                everything above
 ```

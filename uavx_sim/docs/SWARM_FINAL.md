@@ -1,4 +1,4 @@
-# Final swarm configuration, 28–29 Nov 2026: merged version vs final-submission version
+# Final swarm configuration, 28–30 Nov 2026: merged version vs final-submission version
 
 Python simulator, organisers' world (`UAVX_PROFILE=stage2 UAVX_WORLD=organiser`): 1 km × 1 km forest, 8 UAVs
 (7 searchers + 1 standby), params.yaml R_COMM 50 m, R_SAFE 20 m, T_MAX_BATTERY 20 min.
@@ -10,6 +10,55 @@ Benchmark: `tools/org_categories.py`, the 10 organiser categories (no priority t
 
 Both versions run the same seeds, so every row is the same 400 situations (40 worlds × 10 categories).
 Seeds 0–19 were used while tuning; seeds 20–39 were never used for tuning.
+
+The head-to-head and stress sections further down were run under the 28 Nov rules (R_COMM 50, the old fence
+rectangle). The organisers changed both on 30 Nov; the next section is the re-validation under the new rules.
+
+## 30 Nov organisers' update: R_COMM 100, new geofence
+
+What the organisers changed (email, 30 Nov; uavsim and docker repos updated):
+
+- `test/params.yaml`: **R_COMM 100 m** (was 50). R_COMM is a parameter they will vary in the judged runs.
+- The forest is 1000 m × 1000 m centred on the origin. The GCS is at (−615, 0) on a 30 m × 42 m apron
+  (x −630..−600, y −21..21). A 100 m open corridor (x −600..−500, y −500..500) separates the apron from the forest.
+- **Geofence = forest + corridor + GCS site.** West of x = −600 only the apron is inside.
+
+What that broke, and what we changed:
+
+| Problem under the new rules | Change | Switch (default) |
+|---|---|---|
+| Our fence was one rectangle (x −640..500, y ±500): it allowed the ground west of the corridor beside the apron, now outside. Our mule contact slots (−625, ±32) and the final-submission version's (−615, ±42) are both **outside the new fence** (\|y\| > 21 west of x −600): a mule would hover outside the geofence for the whole mission. | The fence is the union of the corridor + forest and the apron (`config.FENCE_RECTS`). Every waypoint is clamped to the nearest point inside the union, and the geofence check counts any UAV position outside it. | `UAVX_FENCE2=1` |
+| Fixed slot positions cannot suit every R_COMM the judges may pick. | The two mule slots are computed at start-up from R_COMM, R_SAFE, the pads in use and the fence (`config._fence_slots`): as far toward the forest as 0.7 R_COMM of the GCS antenna allows (3-D), R_SAFE + 2 m from every pad in use, mirrored in y, 3 m inside the fence. R_COMM 100: (−547, ±11) at 12 m, 59 m from the nearest pad. R_COMM 50: (−584, ±11) at 12 m. R_COMM 40: (−582, ±11) at 10 m. R_COMM 150: (−520, ±11). | `UAVX_MULEFIX=1` |
+| R_COMM 30: no slot is both in reach and clear of the pads, so the slots fall back to the apron itself, (−627, ±11) at 15 m. In gcs_blackout seed 44 a UAV was pinned in the apron's fence corner for 190 s, 18 m from the UAV cleared to land, which had right of way and never yielded (17.3 m, a controller-caused episode). | When the slots are on the apron (R_COMM below 32 m), the UAV cleared for the apron keeps right of way only on its final descent / climb-out over its own pad; elsewhere it yields like everyone else. That run: 29.9 m; combined seed 42 (not landed before): 29.2 m, landed. Off for every R_COMM ≥ 32 m, so no other result changes. | `UAVX_APRONFINAL=1` (auto) |
+| `params.yaml` and the battery stress files had R_COMM 50. | `params.yaml` = the organisers' new `test/params.yaml`; `tools/params/batt*.yaml` R_COMM 100. | — |
+
+Results under the new rules (current defaults, 12 m/s; "unsafe" = controller-caused episodes below R_SAFE plus
+collisions; fence = geofence violations under the new fence):
+
+<!-- nov30-table -->
+| Condition | Pass | Sites | Site→GCS | Unsafe | Closest | Fence / depleted |
+|---|---|---|---|---|---|---|
+| R_COMM 100 (organisers' default), seeds 0–19 | 198/200 | 1998/2000 | 202 s | 0 | 23.0 m | 0 / 0 |
+| R_COMM 100, seeds 20–39 | 198/200 | 1997/2000 | 195 s | 0 | 22.0 m | 0 / 0 |
+| R_COMM 100, fresh seeds 40–79 | pending | | | | | |
+| R_COMM 50, seeds 0–19 | 196/200 | 1995/2000 | 207 s | 0 | 22.4 m | 0 / 0 |
+| R_COMM 50, seeds 20–39 | 195/200 | 1994/2000 | 202 s | 0 | 22.0 m | 0 / 0 |
+| R_COMM 30 (before the apron rule) | 94/100 | 995/1000 | 235 s | 1 | 17.3 m | 0 / 0 |
+| R_COMM 30, apron rule | pending | | | | | |
+| R_COMM 30, apron rule, seeds 50–59 | pending | | | | | |
+| R_COMM 30, no apron rule, seeds 50–59 | pending | | | | | |
+| R_COMM 35 | pending | | | | | |
+| R_COMM 40 | 99/100 | 999/1000 | 216 s | 0 | 22.1 m | 0 / 0 |
+| R_COMM 50 | 99/100 | 999/1000 | 212 s | 0 | 22.8 m | 0 / 0 |
+| R_COMM 150 | 99/100 | 999/1000 | 195 s | 0 | 23.2 m | 0 / 0 |
+| R_SAFE 30 | 99/100 | 999/1000 | 201 s | 0 | 31.5 m | 0 / 0 |
+| T_MAX_BATTERY 15 min | 99/100 | 999/1000 | 210 s | 0 | 22.8 m | 0 / 0 |
+| T_MAX_BATTERY 30 min | 100/100 | 1000/1000 | 207 s | 0 | 24.0 m | 0 / 0 |
+<!-- /nov30-table -->
+
+<!-- nov30-notes -->
+Runs still in progress are marked pending.
+<!-- /nov30-notes -->
 
 ## Head to head, seeds 0–39 (400 runs each)
 

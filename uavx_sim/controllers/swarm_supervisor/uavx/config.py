@@ -584,7 +584,7 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
                 MULE_ALT = 12.0
         if FENCE_RECTS and MULE_ALT and _os.environ.get("UAVX_MULEFIX", "1") == "1":
             MULE_SLOTS, MULE_ALT = _fence_slots(COMM_RANGE, R_SAFE or 20.0, GCS_POS, PADS, NUM_UAVS, FENCE_RECTS)
-            # very short radio (R_COMM < ~38 m): the only slots in reach are on the apron itself, among the
+            # very short radio (R_COMM < 32 m): the only slots in reach are on the apron itself, among the
             # pads, and a UAV can be pinned in the fence corner by a cleared UAV that never yields (R_COMM 30,
             # gcs_blackout seed 44: 18 m for 190 s). Then right of way only on final descent / climb-out.
             APRON_FINAL_ONLY = (_os.environ.get("UAVX_APRONFINAL", "1") == "1"

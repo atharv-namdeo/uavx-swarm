@@ -724,6 +724,10 @@ class SwarmSim:
                 e is not o and math.hypot(e.pos[0] - o.pos[0], e.pos[1] - o.pos[1]) < C.EMERGENCY_KEEPOUT + 10.0
                 for e in falling):
             o = None                                # a failsafe descent cannot yield: the apron owner must
+        if o is not None and C.APRON_FINAL_ONLY:
+            px, py, _ = A.pad_position(o.id)
+            if math.hypot(o.pos[0] - px, o.pos[1] - py) > 3.0 or o.pos[2] >= o.cruise_alt - 0.5:
+                o = None                            # not on final descent / climb-out over its pad: it yields
         if o is not None:
             # cleared for the apron: never yields
             o.hold_vertical = o.back_off = False

@@ -227,6 +227,7 @@ SEARCH_RELAYS = 0           # UAVs flown as a relay chain toward the searchers (
 # --- Organiser-world safety and fleet management (off unless the organiser profile sets them) ---
 PADS = None                 # None = pads next to GCS_POS (Stage 1); (x, y0, spacing) = the organisers' pad row
 FENCE_RECTS = None          # None = GEOFENCE is the fence; else the fence is this union of (xmin, xmax, ymin, ymax)
+APRON_FINAL_ONLY = False    # the UAV cleared for the apron keeps right of way only over its own pad, below its layer
 PADS_PER_ROW = 6            # organisers' apron: 6 pads per row, next row `spacing` m further west
 PAD_LIST = None             # explicit [(x, y)] per UAV id (the Gazebo client reads them from the manifest)
 R_SAFE = None               # organisers' minimum inter-UAV distance (params.yaml); None = Stage 1 layering only
@@ -583,6 +584,11 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
                 MULE_ALT = 12.0
         if FENCE_RECTS and MULE_ALT and _os.environ.get("UAVX_MULEFIX", "1") == "1":
             MULE_SLOTS, MULE_ALT = _fence_slots(COMM_RANGE, R_SAFE or 20.0, GCS_POS, PADS, NUM_UAVS, FENCE_RECTS)
+            # very short radio (R_COMM < ~38 m): the only slots in reach are on the apron itself, among the
+            # pads, and a UAV can be pinned in the fence corner by a cleared UAV that never yields (R_COMM 30,
+            # gcs_blackout seed 44: 18 m for 190 s). Then right of way only on final descent / climb-out.
+            APRON_FINAL_ONLY = (_os.environ.get("UAVX_APRONFINAL", "1") == "1"
+                                and any(x < FENCE_RECTS[0][0] for x, _ in MULE_SLOTS))
         ARM_R0 = 0.7 * COMM_RANGE
         ARM_SPACING = 0.8 * COMM_RANGE
         ARM_SPACING_MIN = 0.6 * COMM_RANGE

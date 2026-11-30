@@ -9,14 +9,12 @@ The Python core in this repo is already validated; what remains is connecting it
 ```bash
 git clone <this repo> && cd uavx_sim_repo/uavx_sim
 python3 -m pip install -r requirements.txt            # numpy, Pillow, opencv-contrib-python-headless
-python3 -m unittest discover -s tests                  # 87 tests, about 30 s, must say OK
+python3 -m unittest discover -s tests                  # 96 tests, about 30 s, must say OK
 UAVX_PROFILE=stage2 python3 tools/version_stats.py     # the benchmark table in docs/VERSIONS.md
 python3 tools/perception_eval.py --occlusion 0         # detector accuracy table in docs/PERCEPTION.md
 ```
 
 ## 1. Organisers' environment (critical path, day 1-2)
-
-**Done 24 Nov 2026**: see `docs/ORGANISER_ENV.md` (setup, GPU fix, measured numbers, gaps against our profile).
 
 **Done 24 Nov 2026**: see `docs/ORGANISER_ENV.md` (setup, GPU fix, measured numbers, gaps against our profile).
 
@@ -71,6 +69,15 @@ it into `uavx/comms.py` (`loss_prob`) as a calibrated profile.
 - Marker id to site category mapping; is ArUco mandatory for scoring?
 - Log format for communication metrics; how the Docker image is launched and on what GPU.
 - Where is the 10 s clock measured (detection instant and receipt instant)?
+
+## 6a. Organisers' update, 30 Nov (pull the current uavsim and docker repos)
+
+- `test/params.yaml` now has **R_COMM 100**; ours matches. R_COMM is varied during evaluation.
+- **Geofence = forest + corridor + GCS apron**: forest x, y -500..500; corridor x -600..-500 (y -500..500);
+  apron x -630..-600, y -21..21 (24 pads, 6 m apart, rows at x -606/-612/-618/-624). West of x = -600 only the
+  apron is inside. The code models this (`UAVX_FENCE2=1`, `config.FENCE_RECTS`) and places the mule contact
+  slots inside it for any R_COMM (`config._fence_slots`); `UAVX_FENCE2=0` restores the old rectangle.
+- Re-check `GCS_POS`, `PADS` and the pad order against a fresh manifest after pulling (`./bin/uavsim manifest`).
 
 ## 6b. Before the final Gazebo run (added 29 Nov)
 

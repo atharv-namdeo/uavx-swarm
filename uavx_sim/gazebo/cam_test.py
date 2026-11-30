@@ -29,16 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 from mav import Drone                                  # noqa: E402
 from perception.geo import ArucoGeolocator, Pose      # noqa: E402
-
-
-def image_to_bgr(msg):
-    a = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
-    if msg.encoding in ("rgb8", "bgr8"):
-        a = a[:, :msg.width * 3].reshape(msg.height, msg.width, 3)
-        return cv2.cvtColor(a, cv2.COLOR_RGB2BGR) if msg.encoding == "rgb8" else a.copy()
-    if msg.encoding == "mono8":
-        return a[:, :msg.width].copy()
-    raise ValueError(f"encoding {msg.encoding}")
+from ros_image import image_to_bgr                     # noqa: E402
 
 
 class Cam(Node):

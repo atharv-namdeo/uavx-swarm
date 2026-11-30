@@ -251,7 +251,7 @@ class Cameras:
         from rclpy.node import Node
         from rclpy.qos import qos_profile_sensor_data
         from sensor_msgs.msg import Image
-        from cam_test import image_to_bgr
+        from ros_image import image_to_bgr
         self._conv = image_to_bgr
         rclpy.init()
         self.node = Node("ace_swarm_client")

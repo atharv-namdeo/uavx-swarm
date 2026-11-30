@@ -584,7 +584,7 @@ class SwarmSim:
         # taken off keeps the apron until it is well clear of it (a lander cleared head-on pushed it back
         # into the fence corner: baseline seed 77), and an owner stalled at its layer by a UAV pinned
         # next to it loses the clearance for a while, so the pinned UAV can get out.
-        reach_out = reach + 30.0 if C.APRON_FIX else reach
+        reach_out = reach + 30.0 if C.APRON_HOLD_OUT else reach
         o = self.apron_owner
         if o is not None:
             u = self.uav(o)

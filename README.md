@@ -104,7 +104,7 @@ Current defaults (organiser profile, `config.py`):
 | `UAVX_ABORT` | lost-link return after this much silence (s) | 900 |
 | `UAVX_MULEFIX`, `UAVX_MULEADAPT` | delivery slots in radio range, computed from R_COMM, R_SAFE, the pads and the fence | 1, 1 |
 | `UAVX_FENCE2` | geofence = forest + corridor + GCS apron (organisers, 30 Nov); 0 = the old single rectangle | 1 |
-| `UAVX_APRONFIX` | new fence: a UAV that just took off keeps the apron until clear; a lander stalled next to a pinned UAV loses its clearance for 30 s | 1 |
+| `UAVX_APRONFIX` | new fence: a lander stalled next to a UAV pinned on the apron loses its clearance for 30 s (2 = also hold the apron after take-off; measured, not used) | 1 |
 | `UAVX_APRONFINAL` | when the slots must sit on the apron (R_COMM < 32 m), the UAV cleared to land keeps right of way only over its own pad | 1 (auto) |
 | `UAVX_EARLYSWAP` | whole-fleet early battery swap | 0 (off) |
 | `UAVX_RELIEF`, `UAVX_CIRC` | standby takes a strip over in the air; sweeps against the owner's direction | 1, 1 |

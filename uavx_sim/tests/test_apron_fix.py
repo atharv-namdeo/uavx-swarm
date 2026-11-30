@@ -54,8 +54,9 @@ class StalledOwner(unittest.TestCase):
 
 
 class LauncherKeepsTheApron(unittest.TestCase):
+    """UAVX_APRONFIX=2 only (measured, not the default: it shifts every launch slightly, docs/SWARM_FINAL.md)."""
     def _launched(self, fix):
-        with override(APRON_FIX=fix, **APRON):
+        with override(APRON_FIX=fix, APRON_HOLD_OUT=fix, **APRON):
             sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
             u8 = sim.uav(1)
             px, py, _ = A.pad_position(1)

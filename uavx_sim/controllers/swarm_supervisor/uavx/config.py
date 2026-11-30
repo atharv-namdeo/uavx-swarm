@@ -228,7 +228,8 @@ SEARCH_RELAYS = 0           # UAVs flown as a relay chain toward the searchers (
 PADS = None                 # None = pads next to GCS_POS (Stage 1); (x, y0, spacing) = the organisers' pad row
 FENCE_RECTS = None          # None = GEOFENCE is the fence; else the fence is this union of (xmin, xmax, ymin, ymax)
 APRON_FINAL_ONLY = False    # the UAV cleared for the apron keeps right of way only over its own pad, below its layer
-APRON_FIX = False           # new fence: launcher keeps the apron until clear of it; a stalled owner loses it for a while
+APRON_FIX = False           # new fence: an apron owner stalled next to a pinned UAV loses the clearance for a while
+APRON_HOLD_OUT = False      # new fence: a UAV that just took off keeps the apron until R_SAFE + 45 m from its pad
 APRON_STALL_S = 15.0        # APRON_FIX: an owner at its layer that gets no closer to its pad for this long ...
 APRON_BAR_S = 30.0          # ... next to another UAV loses the clearance for this long
 PADS_PER_ROW = 6            # organisers' apron: 6 pads per row, next row `spacing` m further west
@@ -473,7 +474,8 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
             # West of x = -600 only the apron is inside. GEOFENCE stays the bounding box.
             FENCE_RECTS = [(-600.0, 500.0, -500.0, 500.0), (-630.0, -600.0, -21.0, 21.0)]
             GEOFENCE = (-630.0, 500.0, -500.0, 500.0)
-            APRON_FIX = _os.environ.get("UAVX_APRONFIX", "1") == "1"
+            APRON_FIX = _os.environ.get("UAVX_APRONFIX", "1") in ("1", "2")
+            APRON_HOLD_OUT = _os.environ.get("UAVX_APRONFIX", "1") == "2"
         GCS_POS = (-615.0, 0.0, 2.0)                       # manifest gcs.pose_enu
         PADS = (-606.0, -15.0, 6.0)                        # pad row: x, first y, spacing (manifest spawn poses)
         FENCE_MARGIN = 15.0

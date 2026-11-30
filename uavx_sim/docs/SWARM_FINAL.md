@@ -37,28 +37,23 @@ Results under the new rules (current defaults, 12 m/s; "unsafe" = controller-cau
 collisions; fence = geofence violations under the new fence):
 
 <!-- nov30-table -->
-| Condition | Pass | Sites | Site→GCS | Unsafe | Closest | Fence / depleted |
-|---|---|---|---|---|---|---|
-| R_COMM 100 (organisers' default), seeds 0–19 | 198/200 | 1998/2000 | 202 s | 0 | 23.0 m | 0 / 0 |
-| R_COMM 100, seeds 20–39 | 198/200 | 1997/2000 | 195 s | 0 | 22.0 m | 0 / 0 |
-| R_COMM 100, fresh seeds 40–79 | pending | | | | | |
-| R_COMM 50, seeds 0–19 | 196/200 | 1995/2000 | 207 s | 0 | 22.4 m | 0 / 0 |
-| R_COMM 50, seeds 20–39 | 195/200 | 1994/2000 | 202 s | 0 | 22.0 m | 0 / 0 |
-| R_COMM 30 (before the apron rule) | 94/100 | 995/1000 | 235 s | 1 | 17.3 m | 0 / 0 |
-| R_COMM 30, apron rule | pending | | | | | |
-| R_COMM 30, apron rule, seeds 50–59 | pending | | | | | |
-| R_COMM 30, no apron rule, seeds 50–59 | pending | | | | | |
-| R_COMM 35 | pending | | | | | |
-| R_COMM 40 | 99/100 | 999/1000 | 216 s | 0 | 22.1 m | 0 / 0 |
-| R_COMM 50 | 99/100 | 999/1000 | 212 s | 0 | 22.8 m | 0 / 0 |
-| R_COMM 150 | 99/100 | 999/1000 | 195 s | 0 | 23.2 m | 0 / 0 |
-| R_SAFE 30 | 99/100 | 999/1000 | 201 s | 0 | 31.5 m | 0 / 0 |
-| T_MAX_BATTERY 15 min | 99/100 | 999/1000 | 210 s | 0 | 22.8 m | 0 / 0 |
-| T_MAX_BATTERY 30 min | 100/100 | 1000/1000 | 207 s | 0 | 24.0 m | 0 / 0 |
+| Condition (current defaults) | Pass | Sites | Site→GCS | Unsafe | Closest | Fence / depleted | Stranded* |
+|---|---|---|---|---|---|---|---|
+| R_COMM 100 (organisers' default), seeds 0–39 | 396/400 | 3995/4000 | 199 s | 0 | 22.0 m | 0 / 0 | 0 |
+| R_COMM 100, fresh seeds 40–79 (never tuned on) | 392/400 | 3992/4000 | 209 s | 0 | 22.4 m | 0 / 0 | 0 |
+| R_COMM 50, seeds 0–39 | pending | | | | | | |
+| R_COMM 30, seeds 40–59 (slots on the apron) | pending | | | | | | |
+| R_COMM 35, seeds 40–49 | pending | | | | | | |
+| R_COMM 40, seeds 40–49 | pending | | | | | | |
+| R_COMM 50, seeds 40–49 | pending | | | | | | |
+| R_COMM 150, seeds 40–49 | pending | | | | | | |
+| R_SAFE 30 m, seeds 40–49 | 100/100 | 1000/1000 | 200 s | 0 | 32.5 m | 0 / 0 | 0 |
+| T_MAX_BATTERY 15 min, seeds 40–49 | pending | | | | | | |
+| T_MAX_BATTERY 30 min, seeds 40–49 | pending | | | | | | |
 <!-- /nov30-table -->
 
 <!-- nov30-notes -->
-Runs still in progress are marked pending.
+Unsafe = controller-caused episodes below R_SAFE plus collisions. Fence = geofence violations under the new fence. *Stranded = UAVs that landed in place because they could not reach home, outside the combined category (there the scripted −40 % battery fault does this by design).
 <!-- /nov30-notes -->
 
 ## Head to head, seeds 0–39 (400 runs each)

@@ -251,9 +251,8 @@ class Metrics:
         self._episodes(air, now)
         self._silence(now)
         self._safety(now, dt)
-        xmin, xmax, ymin, ymax = C.GEOFENCE
         for u in sim.uavs:
-            if not (xmin <= u.pos[0] <= xmax and ymin <= u.pos[1] <= ymax):
+            if not A.in_fence(u.pos[0], u.pos[1]):
                 self.fence_violations += 1
         if now >= self._next_state:
             self._next_state += 1.0

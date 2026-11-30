@@ -3,9 +3,10 @@
 
 # Following parameters must be incorporated in your developed code/algorithm/script.
 
-R_SAFE: 20               # meters (min. inter-UAV distance)
+R_SAFE: 20               # meters  (min. inter-UAV distance)
 
-R_COMM: 50               # meters (max. distance for communicating target points between UAVs and GCS)
+R_COMM: 100               # meters  (max. distance for communicating target points between UAVs and GCS)
 
 T_MAX_BATTERY: 20        # minutes (max. battery time for UAVs)
 
+# You can use the above parameters in your solution, but you have make agnostic to the values of these parameters. In other words, your solution should work for any values of these parameters.

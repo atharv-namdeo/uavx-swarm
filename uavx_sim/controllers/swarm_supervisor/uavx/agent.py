@@ -31,9 +31,21 @@ N_CHUNKS = math.ceil(C.SURVEY_DATA_MB * 1e6 / C.CHUNK_BYTES)
 
 
 def clamp_to_fence(x, y, margin=C.FENCE_MARGIN):
-    xmin, xmax, ymin, ymax = C.GEOFENCE
-    return (min(max(x, xmin + margin), xmax - margin),
-            min(max(y, ymin + margin), ymax - margin))
+    """Nearest point inside the geofence (shrunk by margin). The fence is GEOFENCE, or the union of
+    FENCE_RECTS (organisers 30 Nov: forest + corridor + GCS apron)."""
+    best = None
+    for xmin, xmax, ymin, ymax in (C.FENCE_RECTS or [C.GEOFENCE]):
+        mx, my = min(margin, (xmax - xmin) / 2.0), min(margin, (ymax - ymin) / 2.0)
+        cx, cy = min(max(x, xmin + mx), xmax - mx), min(max(y, ymin + my), ymax - my)
+        d = (cx - x) ** 2 + (cy - y) ** 2
+        if best is None or d < best[0]:
+            best = (d, cx, cy)
+    return best[1], best[2]
+
+
+def in_fence(x, y, tol=1e-6):
+    return any(xmin - tol <= x <= xmax + tol and ymin - tol <= y <= ymax + tol
+               for xmin, xmax, ymin, ymax in (C.FENCE_RECTS or [C.GEOFENCE]))
 
 
 def lane_waypoints(lane, n_lanes, alt):

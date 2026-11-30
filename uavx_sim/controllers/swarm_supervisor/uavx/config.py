@@ -226,6 +226,7 @@ SEARCH_RELAYS = 0           # UAVs flown as a relay chain toward the searchers (
 
 # --- Organiser-world safety and fleet management (off unless the organiser profile sets them) ---
 PADS = None                 # None = pads next to GCS_POS (Stage 1); (x, y0, spacing) = the organisers' pad row
+FENCE_RECTS = None          # None = GEOFENCE is the fence; else the fence is this union of (xmin, xmax, ymin, ymax)
 PADS_PER_ROW = 6            # organisers' apron: 6 pads per row, next row `spacing` m further west
 PAD_LIST = None             # explicit [(x, y)] per UAV id (the Gazebo client reads them from the manifest)
 R_SAFE = None               # organisers' minimum inter-UAV distance (params.yaml); None = Stage 1 layering only
@@ -287,6 +288,42 @@ ROT_GAP_S = 0.0             # s between rotation reliefs
 RELIEF_LEAD_S = 30.0        # RELIEF_AHEAD: s of slack on top of the standby's flight time to the strips
 CHECKIN_S = None            # search mode: a searcher silent this long flies back into GCS range once
                             # (proof of life, collects new tasks); None = never
+
+
+def _fence_slots(r_comm, r_safe, gcs, pads, n_uavs, rects, per_row=6):
+    """Two mule contact slots inside the geofence (FENCE_RECTS): as far toward the forest as the radio
+    allows (3-D distance to the GCS antenna <= 0.7 R_COMM, the clean band), R_SAFE + 2 m from every pad
+    in use and R_SAFE + 2 m apart (mirrored in y), >= 3 m inside the fence. If no slot qualifies (very
+    short radio), the pair with the most pad clearance within reach. -> ([(x, y), (x, -y)], alt)"""
+    gx, gy, gz = gcs
+    px, py0, step = pads
+    used = [(px - (k // per_row) * step, py0 + (k % per_row) * step) for k in range(n_uavs)]
+    inside = lambda x, y: any(a + 3.0 <= x <= b - 3.0 and c + 3.0 <= y <= d - 3.0 for a, b, c, d in rects)
+    half = max(11.0, (r_safe + 2.0) / 2.0)
+    best = None
+    for reach_f in (0.7, 0.8, 0.9):
+        reach = reach_f * r_comm
+        for alt in (15.0, 12.0, 10.0):
+            for yi in range(int(half), 61):
+                y = float(yi)
+                for xi in range(-628, -519):
+                    x = float(xi)
+                    if not (inside(x, y) and inside(x, -y)):
+                        continue
+                    if ((x - gx) ** 2 + max(abs(y - gy), abs(-y - gy)) ** 2 + (alt - gz) ** 2) ** 0.5 > reach:
+                        continue
+                    clear = min(min(((x - a) ** 2 + (y - b) ** 2) ** 0.5, ((x - a) ** 2 + (y + b) ** 2) ** 0.5)
+                                for a, b in used)
+                    ok = clear >= r_safe + 2.0
+                    key = (ok, round(x / 5.0) if ok else round(clear), alt, -abs(y))   # 5 m bins, then higher
+                    if best is None or key > best[0] or (key == best[0] and x > best[1]):
+                        best = (key, x, y, alt)
+        if best is not None and best[0][0]:
+            break
+    if best is None:                                  # nothing in reach at all: the old slots' position
+        return [(gx - 10.0, half), (gx - 10.0, -half)], 12.0
+    _, x, y, alt = best
+    return [(x, y), (x, -y)], alt
 
 
 def load_params(path=None):
@@ -426,6 +463,12 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
         INITIAL_BATTERY = [100.0] * NUM_UAVS
         SEARCH_AREA = (-500.0, 500.0, -500.0, 500.0)       # forest, 1000 x 1000 m (manual section 1)
         GEOFENCE = (-640.0, 500.0, -500.0, 500.0)          # forest plus the open ground and apron to the west
+        if _os.environ.get("UAVX_FENCE2", "1") == "1":
+            # Organisers, 30 Nov: the geofence is the forest, the 100 m corridor in front of the GCS
+            # (x -600..-500, full width) and the GCS apron (30 x 42 m: x -630..-600, y -21..21).
+            # West of x = -600 only the apron is inside. GEOFENCE stays the bounding box.
+            FENCE_RECTS = [(-600.0, 500.0, -500.0, 500.0), (-630.0, -600.0, -21.0, 21.0)]
+            GEOFENCE = (-630.0, 500.0, -500.0, 500.0)
         GCS_POS = (-615.0, 0.0, 2.0)                       # manifest gcs.pose_enu
         PADS = (-606.0, -15.0, 6.0)                        # pad row: x, first y, spacing (manifest spawn poses)
         FENCE_MARGIN = 15.0
@@ -538,6 +581,8 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
                 _half = max(11.0, ((R_SAFE or 20.0) + 2.0) / 2.0)
                 MULE_SLOTS = [(GCS_POS[0] - 18.0, _half), (GCS_POS[0] - 18.0, -_half)]
                 MULE_ALT = 12.0
+        if FENCE_RECTS and MULE_ALT and _os.environ.get("UAVX_MULEFIX", "1") == "1":
+            MULE_SLOTS, MULE_ALT = _fence_slots(COMM_RANGE, R_SAFE or 20.0, GCS_POS, PADS, NUM_UAVS, FENCE_RECTS)
         ARM_R0 = 0.7 * COMM_RANGE
         ARM_SPACING = 0.8 * COMM_RANGE
         ARM_SPACING_MIN = 0.6 * COMM_RANGE

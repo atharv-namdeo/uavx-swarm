@@ -124,6 +124,8 @@ def run(args):
         "priority_regions": len(hp), "priority_response_s": hp_resp,
         "failed_uavs": failed, **presumed, "hard_fail_resweep_s": resweep, "hard_fail_reassign_s": reassign, "heard_after_blackout": heard_after,
         "apron_grants": len(sim.apron_grants),
+        "apron_revokes": sum(1 for g in sim.apron_grants if g[2] == "revoke"),
+        "battery_landings": sum(1 for _, m in sim.events if "cannot reach home" in m),
         "gossip_handovers": len(getattr(sim, "gossip_log", [])),
         "delivered_by_carrier": sum(1 for p, g in sim.gcs.detections.items() if p in sim.search
                                     and g.get("via") not in (None, g["uav"])),

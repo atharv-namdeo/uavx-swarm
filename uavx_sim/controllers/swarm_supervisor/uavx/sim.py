@@ -67,7 +67,9 @@ class SwarmSim:
         self.ber_restore = []                # (time, value) scheduled channel-quality restores
         self.apron_owner = None              # UAV cleared to take off / land (APRON_CONTROL)
         self.gossip_log = []                 # (t, record, from, to) detection records handed over
-        self.apron_grants = []               # (t, uav, "launch" | "land")
+        self.apron_grants = []               # (t, uav, "launch" | "land" | "revoke")
+        self._apron_prog = None              # (owner, closest 3-D distance to its pad so far, when) (APRON_FIX)
+        self._apron_bar = {}                 # uav -> no landing clearance before this time (APRON_FIX)
         # Stagger periodic traffic so packets aren't all in the same step.
         self.next_hb = {u.id: 0.1 * u.id for u in self.uavs}
         self.next_cmd = {u.id: 0.05 + 0.1 * u.id for u in self.uavs}
@@ -578,19 +580,39 @@ class SwarmSim:
         if not C.APRON_CONTROL:
             return
         reach = (C.R_SAFE or 20.0) + 15.0
+        # APRON_FIX (new fence, 30 Nov): the apron is a 30 x 42 m dead end, so a UAV that has just
+        # taken off keeps the apron until it is well clear of it (a lander cleared head-on pushed it back
+        # into the fence corner: baseline seed 77), and an owner stalled at its layer by a UAV pinned
+        # next to it loses the clearance for a while, so the pinned UAV can get out.
+        reach_out = reach + 30.0 if C.APRON_FIX else reach
         o = self.apron_owner
         if o is not None:
             u = self.uav(o)
-            px, py, _ = A.pad_position(o)
+            px, py, pz = A.pad_position(o)
             h = math.hypot(u.pos[0] - px, u.pos[1] - py)
             homing = u.status == A.RTH or (u.status == A.ACTIVE and u.task[0] == A.HOME)
             if (u.status in (A.FAILED, A.EMERGENCY, A.SERVICE)
                     or (u.status == A.READY and not u.wants_apron())
-                    or (u.status == A.ACTIVE and not homing and h > reach)
+                    or (u.status == A.ACTIVE and not homing and h > reach_out)
                     or (homing and not u.wants_apron())):
                 self.apron_owner = o = None
+            elif C.APRON_FIX and homing and u.airborne:
+                d = math.dist(u.pos, (px, py, pz))
+                p = self._apron_prog
+                if p is None or p[0] != o or d < p[1] - 1.0:
+                    self._apron_prog = (o, d, now)
+                elif (now - p[2] > C.APRON_STALL_S and u.pos[2] >= u.cruise_alt - 2.0
+                      and any(v is not u and v.airborne
+                              and math.hypot(v.pos[0] - u.pos[0], v.pos[1] - u.pos[1]) < (C.R_SAFE or 20.0) + 3.0
+                              and abs(v.pos[2] - u.pos[2]) < (C.R_SAFE or 20.0) for v in self.uavs)):
+                    self._apron_bar[o] = now + C.APRON_BAR_S
+                    self.apron_grants.append((round(now, 1), o, "revoke"))
+                    self.events.append((now, f"GCS: UAV{o} stalled over the apron next to another UAV -> "
+                                             f"clearance withdrawn for {C.APRON_BAR_S:.0f}s"))
+                    self.apron_owner = o = None
+                    self._apron_prog = None
         if o is None:
-            want = [u for u in self.uavs if u.wants_apron()]
+            want = [u for u in self.uavs if u.wants_apron() and self._apron_bar.get(u.id, -1.0) <= now]
             land = sorted((u for u in want if u.airborne),
                           key=lambda u: math.dist(u.pos[:2], A.pad_position(u.id)[:2]))
             launch = []

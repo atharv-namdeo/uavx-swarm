@@ -227,7 +227,7 @@ SEARCH_RELAYS = 0           # UAVs flown as a relay chain toward the searchers (
 # --- Organiser-world safety and fleet management (off unless the organiser profile sets them) ---
 PADS = None                 # None = pads next to GCS_POS (Stage 1); (x, y0, spacing) = the organisers' pad row
 FENCE_RECTS = None          # None = GEOFENCE is the fence; else the fence is this union of (xmin, xmax, ymin, ymax)
-APRON_FINAL_ONLY = False    # the UAV cleared for the apron keeps right of way only over its own pad, below its layer
+APRON_FINAL_ONLY = False    # the UAV cleared for the apron keeps right of way only right over its own pad
 APRON_FIX = False           # new fence: an apron owner stalled next to a pinned UAV loses the clearance for a while
 APRON_HOLD_OUT = False      # new fence: a UAV that just took off keeps the apron until R_SAFE + 45 m from its pad
 APRON_STALL_S = 15.0        # APRON_FIX: an owner at its layer that gets no closer to its pad for this long ...

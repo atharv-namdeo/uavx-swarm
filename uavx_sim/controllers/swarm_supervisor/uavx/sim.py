@@ -748,8 +748,10 @@ class SwarmSim:
             o = None                                # a failsafe descent cannot yield: the apron owner must
         if o is not None and C.APRON_FINAL_ONLY:
             px, py, _ = A.pad_position(o.id)
-            if math.hypot(o.pos[0] - px, o.pos[1] - py) > 3.0 or o.pos[2] >= o.cruise_alt - 0.5:
-                o = None                            # not on final descent / climb-out over its pad: it yields
+            if math.hypot(o.pos[0] - px, o.pos[1] - py) > 3.0:
+                o = None                            # not right over its pad (final descent / climb-out): it yields
+                # (no altitude condition: at its layer over the pad it must be able to START the descent,
+                # else the 12 m vertical yield to UAVs holding ~60 m away stalls it: R_COMM 30 baseline 50)
         if o is not None:
             # cleared for the apron: never yields
             o.hold_vertical = o.back_off = False

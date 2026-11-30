@@ -74,3 +74,30 @@ class LauncherKeepsTheApron(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShortRadioFinalOnly(unittest.TestCase):
+    """R_COMM < 32 m (APRON_FINAL_ONLY): the UAV cleared to land must be able to START its descent over its pad
+    while others hold ~60 m away on lower layers (R_COMM 30 baseline seed 50: it hovered 225 s, then battery-landed)."""
+
+    def test_owner_over_its_pad_at_its_layer_can_descend(self):
+        with override(APRON_FINAL_ONLY=True, **APRON):
+            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
+            own, hold = sim.uav(2), sim.uav(1)
+            px, py, _ = A.pad_position(2)
+            own.status, own.task, own.pos, own.vdir = A.RTH, (A.HOME, None, None), [px, py, own.cruise_alt], -5.0
+            hold.status, hold.task, hold.pos = A.RTH, (A.HOME, None, None), [px + 18.0, py - 56.0, own.cruise_alt - 4.6]
+            sim.apron_owner = 2
+            sim._collision_avoidance()
+            self.assertFalse(own.hold_vertical)
+
+    def test_owner_still_approaching_yields(self):
+        with override(APRON_FINAL_ONLY=True, **APRON):
+            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
+            own, other = sim.uav(2), sim.uav(1)
+            px, py, _ = A.pad_position(2)
+            own.status, own.task, own.pos = A.RTH, (A.HOME, None, None), [px + 30.0, py, own.cruise_alt]
+            other.status, other.task, other.pos = A.ACTIVE, (A.SEARCH, None, None), [px + 15.0, py, own.cruise_alt - 0.8]
+            sim.apron_owner = 2
+            sim._collision_avoidance()
+            self.assertNotEqual(own.avoid, (0.0, 0.0))       # 15 m away and not over its pad: no right of way

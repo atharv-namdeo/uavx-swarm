@@ -9,7 +9,7 @@ The Python core in this repo is already validated; what remains is connecting it
 ```bash
 git clone <this repo> && cd uavx_sim_repo/uavx_sim
 python3 -m pip install -r requirements.txt            # numpy, Pillow, opencv-contrib-python-headless
-python3 -m unittest discover -s tests                  # 100 tests, about 30 s, must say OK
+python3 -m unittest discover -s tests                  # 105 tests, about 30 s, must say OK
 UAVX_PROFILE=stage2 python3 tools/version_stats.py     # the benchmark table in docs/VERSIONS.md
 python3 tools/perception_eval.py --occlusion 0         # detector accuracy table in docs/PERCEPTION.md
 ```
@@ -79,6 +79,8 @@ it into `uavx/comms.py` (`loss_prob`) as a calibrated profile.
   slots inside it for any R_COMM (`config._fence_slots`); `UAVX_FENCE2=0` restores the old rectangle.
   With R_COMM below 32 m the only slots in reach are on the apron, and the UAV cleared to land then keeps right of
   way only over its own pad (`UAVX_APRONFINAL`, automatic). Results under the new rules: `docs/SWARM_FINAL.md`.
+  The apron is a dead end inside the new fence: `UAVX_APRONFIX` (on) prevents the take-off/landing deadlock found on
+  30 Nov. In Gazebo, watch the first battery-swap wave: no UAV should hover over the apron for long while another waits.
 - Re-check `GCS_POS`, `PADS` and the pad order against a fresh manifest after pulling (`./bin/uavsim manifest`).
 
 ## 6b. Before the final Gazebo run (added 29 Nov)

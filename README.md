@@ -58,7 +58,7 @@ The comparison below was run under the 28 Nov rules (R_COMM 50, old fence), same
 | Gazebo, 1–3 drones (25–27 Nov) | flight, camera detection (30/30 frames, 0.1 m error), fault drill (`uavx_sim/docs/GAZEBO.md`) |
 | Gazebo, full 8-drone mission | **not yet completed** in the real sim |
 | Jetson Orin Nano Super | ArUco 19 ms per frame (CPU); YOLOv8n TensorRT FP16 17 ms (`uavx_sim/docs/PERCEPTION.md`) |
-| Unit tests | 100 pass (13 added 29-30 Nov: strip merge, radio-down, vertical safety, keep-landing, fair play, fence slots) |
+| Unit tests | 105 pass (18 added 29-30 Nov: strip merge, radio-down, vertical safety, keep-landing, fair play, fence slots, apron deadlock) |
 
 ## Documents
 
@@ -77,7 +77,7 @@ The comparison below was run under the 28 Nov rules (R_COMM 50, old fence), same
 ```bash
 cd uavx_sim
 python3 -m pip install -r requirements.txt
-python3 -m unittest discover -s tests                         # 100 tests, must say OK
+python3 -m unittest discover -s tests                         # 105 tests, must say OK
 UAVX_JOBS=8 python3 tools/org_categories.py --seeds 20        # 200-run category benchmark (seeds 0-19)
 python3 tools/org_categories.py --seeds 20 --seed0 20 --tag holdout
 python3 tools/targets.py results/org_categories.json results/org_categories_holdout.json
@@ -104,6 +104,7 @@ Current defaults (organiser profile, `config.py`):
 | `UAVX_ABORT` | lost-link return after this much silence (s) | 900 |
 | `UAVX_MULEFIX`, `UAVX_MULEADAPT` | delivery slots in radio range, computed from R_COMM, R_SAFE, the pads and the fence | 1, 1 |
 | `UAVX_FENCE2` | geofence = forest + corridor + GCS apron (organisers, 30 Nov); 0 = the old single rectangle | 1 |
+| `UAVX_APRONFIX` | new fence: a UAV that just took off keeps the apron until clear; a lander stalled next to a pinned UAV loses its clearance for 30 s | 1 |
 | `UAVX_APRONFINAL` | when the slots must sit on the apron (R_COMM < 32 m), the UAV cleared to land keeps right of way only over its own pad | 1 (auto) |
 | `UAVX_EARLYSWAP` | whole-fleet early battery swap | 0 (off) |
 | `UAVX_RELIEF`, `UAVX_CIRC` | standby takes a strip over in the air; sweeps against the owner's direction | 1, 1 |
@@ -143,7 +144,7 @@ uavx_sim/
   gazebo/                              swarm_client (Gazebo/ArduPilot), mav (MAVLink drone), fly/cam/fault-drill tools,
                                        fake_sitl_run.py + fake_sitl/ (no-Gazebo smoke test of the client)
   tools/                               benchmarks (org_categories, targets, fuzz_params, version_stats, perception_eval), jetson/ scripts
-  tests/                               100 unit tests
+  tests/                               105 unit tests
   results/                             benchmark outputs, Gazebo run logs and frames, Jetson logs
   docs/                                everything above
 ```

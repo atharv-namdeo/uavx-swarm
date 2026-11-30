@@ -1,0 +1,1956 @@
+diff --git a/uavx_sim/controllers/swarm_supervisor/uavx/agent.py b/uavx_sim/controllers/swarm_supervisor/uavx/agent.py
+index 340e4e7..a0158c0 100644
+--- a/uavx_sim/controllers/swarm_supervisor/uavx/agent.py
++++ b/uavx_sim/controllers/swarm_supervisor/uavx/agent.py
+@@ -31,9 +31,21 @@ N_CHUNKS = math.ceil(C.SURVEY_DATA_MB * 1e6 / C.CHUNK_BYTES)
+ 
+ 
+ def clamp_to_fence(x, y, margin=C.FENCE_MARGIN):
+-    xmin, xmax, ymin, ymax = C.GEOFENCE
+-    return (min(max(x, xmin + margin), xmax - margin),
+-            min(max(y, ymin + margin), ymax - margin))
++    """Nearest point inside the geofence (shrunk by margin). The fence is GEOFENCE, or the union of
++    FENCE_RECTS (organisers 30 Nov: forest + corridor + GCS apron)."""
++    best = None
++    for xmin, xmax, ymin, ymax in (C.FENCE_RECTS or [C.GEOFENCE]):
++        mx, my = min(margin, (xmax - xmin) / 2.0), min(margin, (ymax - ymin) / 2.0)
++        cx, cy = min(max(x, xmin + mx), xmax - mx), min(max(y, ymin + my), ymax - my)
++        d = (cx - x) ** 2 + (cy - y) ** 2
++        if best is None or d < best[0]:
++            best = (d, cx, cy)
++    return best[1], best[2]
++
++
++def in_fence(x, y, tol=1e-6):
++    return any(xmin - tol <= x <= xmax + tol and ymin - tol <= y <= ymax + tol
++               for xmin, xmax, ymin, ymax in (C.FENCE_RECTS or [C.GEOFENCE]))
+ 
+ 
+ def lane_waypoints(lane, n_lanes, alt):
+@@ -255,6 +267,9 @@ class Uav:
+         self.neighbours = set()              # UAV ids in direct radio reach (beacons), set by the sim
+         self.shadow_report = None            # (task id, "met" | "not_met", owner, s swept, t on strip) after a shadow
+         self._shadow_on = None               # time this UAV first reached the strip it shadows
++        self.book = None                     # (t, {uid: search task}) newest GCS strip book heard (SPAN_GOSSIP)
++        self.task_t = -1.0                   # send time of the newest GCS command applied
++        self.if_lost = None                  # [(t, owner, task)]: take owner's strips at t if no newer command (IF_LOST)
+         self.log = None                      # callable(msg), injected by the sim
+         self.ground = lambda x, y: 0.0       # terrain height, injected by the sim
+ 
+@@ -331,9 +346,18 @@ class Uav:
+         self.cmd_seq = cmd["seq"]
+         self.cmd_rx += 1
+         self.last_heard_gcs = now
++        self.task_t = cmd.get("t_sent", now)
++        self.if_lost = cmd.get("if_lost")
++        bk = cmd.get("book")
++        if bk is not None and (self.book is None or bk[0] > self.book[0]):
++            self.book = bk
+         self.data -= cmd["delivered"]
+         self.det_acked |= cmd["delivered"] & self.det.keys()   # GCS has these targets
+         self.forwarding = not cmd.get("drain", False)
++        rel = cmd.get("relieves")              # the searcher this UAV has taken the strips of
++        if rel is not None and rel != getattr(self, "relieves", None):
++            self.relief_pending = now          # until the handshake: sweep against the owner's circulation
++        self.relieves = rel
+         task = cmd["task"]
+         if (task is not None and self.shadow_report is not None and task[0] == SEARCH
+                 and task[2] == self.shadow_report[0]):
+@@ -341,11 +365,30 @@ class Uav:
+         elif task is not None and task[0] == SEARCH and self.shadow_report is not None:
+             self.shadow_report = None         # a new search task: the old report has been delivered
+         if task is not None and task != self.task:
++            if task[0] != HOME:
++                self.relieved_home = False
++            if task[0] == SEARCH and len(task[2]) >= 5:
++                self.relief_pending = now          # a shadow seeks its owner the same way as a relief
+             self.survey_timer = 0.0
+             self.task = task
+             self.sw_idx = None                # pick the nearest waypoint of the new lane
+         return True
+ 
++    def adopt_book(self, src, now):
++        """SPAN_GOSSIP: a plain searcher out of GCS contact whose strips the GCS has
++        changed since its last command (a lost neighbour's strips merged in) takes the
++        new span from a strip book another UAV carried out from the GCS."""
++        bk = self.book
++        if (bk is None or bk[0] <= self.task_t or self.status != ACTIVE or self.task[0] != SEARCH
++                or self.task[2] is None or len(self.task[2]) != 3):
++            return False
++        new = bk[1].get(self.id)
++        if new is None or new == self.task or new[0] != SEARCH or len(new[2]) != 3:
++            return False
++        self.task, self.task_t, self.sw_idx = new, bk[0], None
++        self._say(f"new strips {new[2][1][0]}-{new[2][1][1]} from UAV{src} (GCS book of t={bk[0]:.0f}s)")
++        return True
++
+     def receive_task(self, task, delivered, now):
+         """Convenience for unit tests: apply an always-fresh command."""
+         return self.receive_command({"seq": self.cmd_seq + 1, "expiry": now + 1.0,
+@@ -386,6 +429,17 @@ class Uav:
+             self._on_pad(dt)
+             return
+ 
++        if (self.if_lost and self.status == ACTIVE and self.task[0] == SEARCH
++                and self.task[2] is not None and len(self.task[2]) == 3):
++            due = [e for e in self.if_lost if now >= e[0] and self.task_t < e[0]]
++            if due:
++                tp, owner, task = max(due)
++                self.if_lost = [e for e in self.if_lost if e[0] > tp]
++                if task != self.task:
++                    self.task, self.sw_idx = task, None
++                    self._say(f"no word from the GCS since UAV{owner} was due home -> "
++                              f"takes its strips too ({task[2][1][0]}-{task[2][1][1]}), as briefed")
++
+         # Airborne: onboard safety checks first.
+         # Battery failsafe (ArduPilot FS_BATT "Land"): if even the reserve cannot
+         # get it home (e.g. a sudden cell failure), land where it is rather than
+@@ -450,7 +504,11 @@ class Uav:
+ 
+         silent = now - self.last_heard_gcs
+         kind, xy, poi = self.task
+-        toward_gcs = (*mule_slot(self.id), self.cruise_alt)
++        slot = mule_slot(self.id)
++        z_slot = self.cruise_alt
++        if C.MULE_ALT is not None and math.hypot(slot[0] - self.pos[0], slot[1] - self.pos[1]) < 40.0:
++            z_slot = self.ground(*slot) + C.MULE_ALT     # descend over the slot: well inside GCS radio range
++        toward_gcs = (*slot, z_slot)
+ 
+         # Lost-link recovery (onboard, from local knowledge only):
+         #  * DATA MULE, with hysteresis: holding imagery the GCS hasn't acked
+@@ -468,18 +526,23 @@ class Uav:
+         #    back; in contact -> hold where it is until re-tasked;
+         #  * silent for too long -> come back regardless.
+         pending = self.next_chunk() is not None or self.det_unacked()
+-        if pending and silent > C.LOST_LINK_WITH_DATA and not self.mule:
++        if (pending and silent > C.LOST_LINK_WITH_DATA and not self.mule
++                and not self._defer_delivery(now, kind, slot)):
+             self.mule = True
+             self._say("carrying imagery back (data mule)")
+         if self.mule and not pending:
+             self.mule = False
+             self._say("imagery acked, resuming task")
++            if C.MULE_LINGER_S:
++                self._linger_until = now + C.MULE_LINGER_S   # stay in GCS range briefly: it may have a new task
+         if self.mule and not C.MULE_HYSTERESIS and silent <= C.LOST_LINK_WITH_DATA:
+             self.mule = False            # pre-fix behaviour, kept only for before/after runs
+         done = kind == SURVEY and poi in self.surveyed and not pending
+         fragment_falls_back = silent > C.LOST_LINK_RELAY and any(
+             k == RELAY for k in self.mesh_tasks)
+         checkin = C.CHECKIN_S is not None and kind == SEARCH and silent > C.CHECKIN_S
++        if now < getattr(self, "_linger_until", -1.0) and kind == SEARCH:
++            return toward_gcs
+         if (self.mule or checkin
+                 or (kind == RELAY and silent > C.LOST_LINK_RELAY)
+                 or fragment_falls_back
+@@ -489,6 +552,16 @@ class Uav:
+         if done:
+             return (self.pos[0], self.pos[1], self.cruise_alt)
+ 
++        if kind == HOME and getattr(self, "relieved_home", False):
++            # relieved with charge to spare: check in at the mule slot (in GCS radio range) and
++            # listen for HOME_LISTEN_S before landing, so the GCS can give it a new priority task
++            if silent < 1.5:
++                self._hh = self._hh if getattr(self, "_hh", None) is not None else now
++            else:
++                self._hh = None
++            if self._hh is None or now - self._hh < C.HOME_LISTEN_S:
++                return toward_gcs
++            self.relieved_home = False
+         if kind == HOME:
+             if self._at(pad_position(self.id), 0.5):
+                 self.status = RTH       # reuse the landing logic
+@@ -544,6 +617,17 @@ class Uav:
+             return math.hypot(self.pos[0] - px, self.pos[1] - py) <= reach
+         return False
+ 
++    def _defer_delivery(self, now, kind, slot):
++        """MULE_DEFER_S: a searcher far from the GCS that holds only fresh detections keeps
++        sweeping its strip and carries them back as one batch, instead of flying a round
++        trip of up to 2 km for each one (a far strip was otherwise barely searched)."""
++        if not C.MULE_DEFER_S or kind != SEARCH or self.next_chunk() is not None:
++            return False
++        if math.hypot(slot[0] - self.pos[0], slot[1] - self.pos[1]) < C.MULE_DEFER_MIN_D:
++            return False
++        own = [d["t"] for pid, d in self.det.items() if pid not in self.det_acked and d.get("own", True)]
++        return bool(own) and now - min(own) < C.MULE_DEFER_S
++
+     def det_unacked(self):
+         """True while a detection made onboard has not been confirmed by the GCS.
+         Records carried for other UAVs (gossip) never send this UAV home."""
+@@ -622,24 +706,62 @@ class Uav:
+         if not hasattr(self, "_pass_seen"):
+             self._pass_seen, self._lane_q, self._last_search = {}, None, now
+         if now - self._last_search > 1.0:
++            q0 = self._lane_q
++            if C.PASS_RESUME and q0 is not None and q0[3]:
++                # left the pass part-way (a mule trip): come back to where it left, not to the
++                # start of the nearest unfinished pass. Without this a far searcher that finds
++                # sites often restarts its nearer pass after every trip and its farther pass
++                # can go unswept for 15+ min (combined seed 9: T2, never seen in 2600 s)
++                self._resume = (q0[1], getattr(self, "_on_pass_at", q0[0]))
++            elif C.PASS_CREDIT and q0 is not None and q0[3]:
++                # left the pass part-way: credit the part swept, so the next pick is the other
++                # pass instead of this one's start again (combined seed 9: a far searcher that
++                # found a site on the first stretch of its nearer pass after every mule trip
++                # never flew its other pass, and T2 there went unseen for 1000 s)
++                ln = math.dist(q0[0], q0[1]) or 1.0
++                f = min(1.0, math.dist(q0[0], getattr(self, "_on_pass_at", q0[0])) / ln)
++                key = round(q0[1][0])
++                old = max(0.0, self._pass_seen.get(key, -1.0))
++                self._pass_seen[key] = old + f * (self._last_search - old)
+             self._lane_q = None                  # back from an interruption: re-pick the stalest pass
+         self._last_search = now
+         passes = [(wps[i], wps[i + 1]) for i in range(0, len(wps), 2)]
++        ends = [p[0] for p in passes] + [p[1] for p in passes]
+         q = self._lane_q
+-        if q is None or q[2] != self.task[2] or q[0] not in [p[0] for p in passes] + [p[1] for p in passes]:
++        if q is None or q[2] != self.task[2] or (q[1] if C.PASS_RESUME else q[0]) not in ends:
++            r = getattr(self, "_resume", None)
++            self._resume = None
++            if r is not None and r[0] in ends:
++                ex = r[0]
++                q = self._lane_q = [(ex[0], r[1][1]), ex, self.task[2], False]
++                return self._stalest_pass_step(q, wps, now)
+             k = min(range(len(passes)),
+                     key=lambda k: (self._pass_seen.get(round(passes[k][0][0]), -1.0),
+                                    abs(passes[k][0][0] - self.pos[0])))
+             a, b = passes[k]
+-            if math.hypot(b[0] - self.pos[0], b[1] - self.pos[1]) < math.hypot(a[0] - self.pos[0], a[1] - self.pos[1]):
++            if C.PASS_CIRCULATION and len(passes) % 2 == 0:
++                # even pass count: every searcher flies its passes in their listed direction, so
++                # it circulates its strip one way; a UAV sent to relieve it circulates the other
++                # way until they meet, which then takes at most about half a lap
++                rp = getattr(self, "relief_pending", None)
++                if rp is not None and now - rp > C.RELIEF_SEEK_S:
++                    self.relief_pending = rp = None
++                if rp is not None:
++                    a, b = b, a
++            elif math.hypot(b[0] - self.pos[0], b[1] - self.pos[1]) < math.hypot(a[0] - self.pos[0], a[1] - self.pos[1]):
+                 a, b = b, a
+             q = self._lane_q = [a, b, self.task[2], False]      # entry, exit, task id, on the pass
++        return self._stalest_pass_step(q, wps, now)
++
++    def _stalest_pass_step(self, q, wps, now):
+         if not q[3] and self._at(q[0], 4.0):
+             q[3] = True                                          # entered: now sweep to the exit
+         if q[3] and self._at(q[1], 4.0):
+             self._pass_seen[round(q[1][0])] = now
+             self._lane_q = None
+             return self._stalest_pass(wps, now)
++        if q[3]:
++            self._on_pass_at = (self.pos[0], self.pos[1])
+         x, y = q[1] if q[3] else q[0]
+         return (x, y, self.cruise_alt)
+ 
+@@ -647,9 +769,20 @@ class Uav:
+         """Never aim into the descent column of a UAV in a failsafe landing
+         (heard in its beacon): hold at the edge of the keep-out instead."""
+         tx, ty, tz = target
+-        for ex, ey in self.keepout:
++        for k in self.keepout:
++            ex, ey = k[0], k[1]
+             d = math.hypot(tx - ex, ty - ey)
+             if d < C.EMERGENCY_KEEPOUT + 5.0:
++                if C.KEEP_LAND and len(k) > 2 and self.pos[2] < k[2]:
++                    # the falling UAV is above: never climb toward it (diverting from low
++                    # altitude means climbing to the cruise layer first). Nearly down on our own
++                    # pad: finish landing, on the ground we are out of its way. Else hold here.
++                    # (R_COMM 40, 12 m/s, combined 44: a landing UAV climbed past a failsafe
++                    # descent 11 m away.)
++                    px, py, _ = pad_position(self.id)
++                    if self.status == RTH and math.hypot(self.pos[0] - px, self.pos[1] - py) < 3.0:
++                        return target
++                    return (self.pos[0], self.pos[1], self.pos[2])
+                 if d < 1e-3:
+                     ux, uy = self.pos[0] - ex, self.pos[1] - ey
+                     n = math.hypot(ux, uy) or 1.0
+@@ -705,8 +838,22 @@ class Uav:
+             if not closing:
+                 self.pos[0], self.pos[1] = nx, ny
+         # Collision-avoidance nudge (normally zero thanks to altitude layers).
+-        self.pos[0] += self.avoid[0] * dt
+-        self.pos[1] += self.avoid[1] * dt
++        ax, ay = self.avoid[0] * dt, self.avoid[1] * dt
++        guard = (self.sep_from if C.AVOID_GUARD == 1 else
++                 getattr(self, "sep_close", []) if C.AVOID_GUARD == 2 else [])
++        if guard:
++            # the pushes from several neighbours add up; their sum must not close in on any UAV
++            # inside R_SAFE + margin (crowd at the GCS, R_COMM 40 combined seed 44: one UAV pinned at
++            # the geofence, another pushed onto it by its other neighbours, 18.9 m)
++            for _ in range(2):
++                for cx, cy in guard:
++                    px, py = cx - self.pos[0], cy - self.pos[1]
++                    pp = px * px + py * py
++                    dot = ax * px + ay * py
++                    if pp > 1e-6 and dot > 0.0:
++                        ax, ay = ax - dot / pp * px, ay - dot / pp * py
++        self.pos[0] += ax
++        self.pos[1] += ay
+ 
+         self.vdir = tz_now - self.pos[2]     # intended vertical direction (for yielding)
+         dz = 0.0 if self.hold_vertical else self.vdir
+diff --git a/uavx_sim/controllers/swarm_supervisor/uavx/config.py b/uavx_sim/controllers/swarm_supervisor/uavx/config.py
+index 09fec55..05906c4 100644
+--- a/uavx_sim/controllers/swarm_supervisor/uavx/config.py
++++ b/uavx_sim/controllers/swarm_supervisor/uavx/config.py
+@@ -226,6 +226,12 @@ SEARCH_RELAYS = 0           # UAVs flown as a relay chain toward the searchers (
+ 
+ # --- Organiser-world safety and fleet management (off unless the organiser profile sets them) ---
+ PADS = None                 # None = pads next to GCS_POS (Stage 1); (x, y0, spacing) = the organisers' pad row
++FENCE_RECTS = None          # None = GEOFENCE is the fence; else the fence is this union of (xmin, xmax, ymin, ymax)
++APRON_FINAL_ONLY = False    # the UAV cleared for the apron keeps right of way only right over its own pad
++APRON_FIX = False           # new fence: an apron owner stalled next to a pinned UAV loses the clearance for a while
++APRON_HOLD_OUT = False      # new fence: a UAV that just took off keeps the apron until R_SAFE + 45 m from its pad
++APRON_STALL_S = 15.0        # APRON_FIX: an owner at its layer that gets no closer to its pad for this long ...
++APRON_BAR_S = 30.0          # ... next to another UAV loses the clearance for this long
+ PADS_PER_ROW = 6            # organisers' apron: 6 pads per row, next row `spacing` m further west
+ PAD_LIST = None             # explicit [(x, y)] per UAV id (the Gazebo client reads them from the manifest)
+ R_SAFE = None               # organisers' minimum inter-UAV distance (params.yaml); None = Stage 1 layering only
+@@ -235,6 +241,7 @@ RTH_MARGIN = 5.0            # % above (energy home + reserve) at which a UAV tur
+ PRESUME_DEAD = "timer"      # "timer": a silent searcher is dead after LANE_HOLD_S; "battery": only once
+                             # it would have had to land (it is always heard on its pad), see gcs.SearchStation
+ PRESUME_DEAD_SLACK = 90.0   # s added to the battery bound
++MULE_ALT = None             # height above ground over a mule slot (None = stay at cruise height)
+ MULE_SLOTS = None           # None = carry data back to the GCS itself; else [(x, y)] contact points off the apron
+ PRIORITY_TASKS = False      # search mode: new high-priority regions are surveyed by the first reachable UAV
+ STABLE_LANES = False        # search mode: fixed strips, a lost UAV's span merges into a neighbour's
+@@ -252,10 +259,78 @@ GOSSIP = False              # UAVs in radio reach of each other swap undelivered
+ GOSSIP_PERIOD = 1.0         # s between record exchanges on a live air-to-air link
+ EARLY_SWAP_S = None         # search mode: in this window before the last site appears, a searcher whose
+                             # battery will not last to the end of the search swaps early (None = off)
++RELIEF_AHEAD = False        # search mode + standby: launch the standby to a searcher's strips before that
++                            # searcher must turn home (predicted from its last heard battery), not after it lands
++RELIEF_ROTATE = False       # RELIEF_AHEAD: also relieve the lowest-battery searcher (below ROT_BAT %)
++ROT_BAT = 80.0              # whenever the standby is free, so swaps spread over the mission
++PASS_CIRCULATION = False    # stable lanes, even pass count: passes flown in a fixed direction (see agent._stalest_pass)
++RELIEF_SEEK_S = 400.0       # a relieving UAV circulates against the owner at most this long
++RELIEVED_RETASKABLE = False # a relieved searcher flies home on a HOME task (re-taskable, e.g. for a
++                            # priority region) instead of in RTH, which ignores every new task
++HOME_LISTEN_S = 10.0        # RELIEVED_RETASKABLE: s a relieved UAV listens at the mule slot before landing
++PRIORITY_DEADLINE = None    # s of slack: a priority region not delivered by (expected round trip + this)
++                            # goes to a second UAV as well (its first responder may have failed silently)
++MULE_LINGER_S = None        # s a mule stays at its slot after its imagery is acked (to pick up a new task)
++MULE_DEFER_S = None         # searcher out of GCS range with a new detection keeps sweeping its strip until the
++                            # oldest undelivered detection is this old, then carries the batch back (None = at once)
++SPAN_PUSH = False           # STABLE_LANES: update an out-of-contact searcher's task when its span changes
++PASS_RESUME = False         # STABLE_LANES: after an interruption, resume a part-swept pass where it was left
++SHADOW_MET_ALIVE = False    # shadow selection counts silence from when a shadow last met the owner
++SPAN_GOSSIP = False         # GCS strip book in every command, passed UAV to UAV: an out-of-range searcher learns a merged span
++PASS_CREDIT = False         # STABLE_LANES: a pass left part-way counts as part-swept when picking the stalest pass
++DEAF_GUARD = False          # time the GCS's own radio is down does not count toward presuming a UAV lost
++AVOID_GUARD = 0             # 1: the summed avoidance push never closes in on a UAV inside R_SAFE + 12 m (horizontal);
++                            # 2: only on a UAV already closer than R_SAFE + AVOID_GUARD_M in 3-D (a safety net)
++AVOID_GUARD_M = 1.5
++KEEP_LAND = False           # near a failsafe descent above: finish landing / hold, never climb toward it
++VSEP_GUARD = False          # vertical safety net: no climb/descent toward a UAV inside R_SAFE + AVOID_GUARD_M
++IF_LOST_LATE_S = 60.0       # s past its latest live landing time before a silent searcher counts as overdue
++IF_LOST = False             # no standby left: commands carry "if UAVx is not heard by t, take its strips too"
++EMERGENCY_SEP = False       # R_SAFE hold also around a failsafe descent (from above as well as below)
++MULE_DEFER_MIN_D = 0.0      # ... only when the trip back is longer than this (m): near strips deliver at once
++ROT_KEEP = 0                # rotation never takes the last ROT_KEEP standbys (kept for priority / failures)
++ROT_GAP_S = 0.0             # s between rotation reliefs
++RELIEF_LEAD_S = 30.0        # RELIEF_AHEAD: s of slack on top of the standby's flight time to the strips
+ CHECKIN_S = None            # search mode: a searcher silent this long flies back into GCS range once
+                             # (proof of life, collects new tasks); None = never
+ 
+ 
++def _fence_slots(r_comm, r_safe, gcs, pads, n_uavs, rects, per_row=6):
++    """Two mule contact slots inside the geofence (FENCE_RECTS): as far toward the forest as the radio
++    allows (3-D distance to the GCS antenna <= 0.7 R_COMM, the clean band), R_SAFE + 2 m from every pad
++    in use and R_SAFE + 2 m apart (mirrored in y), >= 3 m inside the fence. If no slot qualifies (very
++    short radio), the pair with the most pad clearance within reach. -> ([(x, y), (x, -y)], alt)"""
++    gx, gy, gz = gcs
++    px, py0, step = pads
++    used = [(px - (k // per_row) * step, py0 + (k % per_row) * step) for k in range(n_uavs)]
++    inside = lambda x, y: any(a + 3.0 <= x <= b - 3.0 and c + 3.0 <= y <= d - 3.0 for a, b, c, d in rects)
++    half = max(11.0, (r_safe + 2.0) / 2.0)
++    best = None
++    for reach_f in (0.7, 0.8, 0.9):
++        reach = reach_f * r_comm
++        for alt in (15.0, 12.0, 10.0):
++            for yi in range(int(half), 61):
++                y = float(yi)
++                for xi in range(-628, -519):
++                    x = float(xi)
++                    if not (inside(x, y) and inside(x, -y)):
++                        continue
++                    if ((x - gx) ** 2 + max(abs(y - gy), abs(-y - gy)) ** 2 + (alt - gz) ** 2) ** 0.5 > reach:
++                        continue
++                    clear = min(min(((x - a) ** 2 + (y - b) ** 2) ** 0.5, ((x - a) ** 2 + (y + b) ** 2) ** 0.5)
++                                for a, b in used)
++                    ok = clear >= r_safe + 2.0
++                    key = (ok, round(x / 5.0) if ok else round(clear), alt, -abs(y))   # 5 m bins, then higher
++                    if best is None or key > best[0] or (key == best[0] and x > best[1]):
++                        best = (key, x, y, alt)
++        if best is not None and best[0][0]:
++            break
++    if best is None:                                  # nothing in reach at all: the old slots' position
++        return [(gx - 10.0, half), (gx - 10.0, -half)], 12.0
++    _, x, y, alt = best
++    return [(x, y), (x, -y)], alt
++
++
+ def load_params(path=None):
+     """The organisers' evaluation parameters (test/params.yaml: R_SAFE, R_COMM,
+     T_MAX_BATTERY). They say they will change these for the judged runs, so they
+@@ -393,6 +468,14 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
+         INITIAL_BATTERY = [100.0] * NUM_UAVS
+         SEARCH_AREA = (-500.0, 500.0, -500.0, 500.0)       # forest, 1000 x 1000 m (manual section 1)
+         GEOFENCE = (-640.0, 500.0, -500.0, 500.0)          # forest plus the open ground and apron to the west
++        if _os.environ.get("UAVX_FENCE2", "1") == "1":
++            # Organisers, 30 Nov: the geofence is the forest, the 100 m corridor in front of the GCS
++            # (x -600..-500, full width) and the GCS apron (30 x 42 m: x -630..-600, y -21..21).
++            # West of x = -600 only the apron is inside. GEOFENCE stays the bounding box.
++            FENCE_RECTS = [(-600.0, 500.0, -500.0, 500.0), (-630.0, -600.0, -21.0, 21.0)]
++            GEOFENCE = (-630.0, 500.0, -500.0, 500.0)
++            APRON_FIX = _os.environ.get("UAVX_APRONFIX", "1") in ("1", "2")
++            APRON_HOLD_OUT = _os.environ.get("UAVX_APRONFIX", "1") == "2"
+         GCS_POS = (-615.0, 0.0, 2.0)                       # manifest gcs.pose_enu
+         PADS = (-606.0, -15.0, 6.0)                        # pad row: x, first y, spacing (manifest spawn poses)
+         FENCE_MARGIN = 15.0
+@@ -411,8 +494,12 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
+         # 0.1-0.3 m hovering, ~1 m moving. Before/after benchmark: results/bench_20261128/.
+         DETECT_RATE_HZ = float(_os.environ.get("UAVX_DETECT_HZ", "10"))
+         GEO_ERR_M = float(_os.environ.get("UAVX_GEOERR", "1.0"))
+-        BASE_ALT = float(_os.environ.get("UAVX_BASEALT", "22"))   # manual: 15-25 m; 22-28 m = wider swath, same detection
++        BASE_ALT = float(_os.environ.get("UAVX_BASEALT", "25"))   # manual: 15-25 m; 22-28 m = wider swath, same detection
+         ALT_STEP = float(_os.environ.get("UAVX_ALTSTEP", "0.8"))   # separation is horizontal (R_SAFE); layers only spread
++        # 29 Nov: 12 m/s (was 10). Report time ~250 -> ~210 s, passes equal or better in every test
++        # (seeds 0-39, fresh 40-79, all stress conditions; docs/SWARM_FINAL.md). An ArduCopter cruise
++        # speed; the Gazebo client sets WPNAV_SPEED from it. Detection: ~1.2 m between 10 Hz frames.
++        CRUISE_SPEED = float(_os.environ.get("UAVX_SPEED", "12"))
+         RANDOM_TARGETS = (10, 3, 30.0, 1800.0)             # 10 sites: a few at the start, the last at 30 min
+         HIDDEN_TARGETS = []
+         # the last site appears at 30 min; one more full sweep after it, then recall
+@@ -437,14 +524,77 @@ if _os.environ.get("UAVX_PROFILE", "").lower() == "stage2":
+         SHADOW_AFTER_S = float(_os.environ.get("UAVX_SHADOW", "300")) or None
+         SHADOW_MAX_S = float(_os.environ.get("UAVX_SHADOWMAX", "500")) or None
+         GOSSIP = _os.environ.get("UAVX_GOSSIP", "1") == "1"
+-        EARLY_SWAP_S = float(_os.environ.get("UAVX_EARLYSWAP", "250")) or None
++        EARLY_SWAP_S = float(_os.environ.get("UAVX_EARLYSWAP", "0")) or None
+         SEARCH_SPARES = int(_os.environ.get("UAVX_SPARES", "1"))
++        SHADOW_PROOF_S = float(_os.environ.get("UAVX_SHADOWPROOF", "240"))
+         # Battery swaps are allowed with "a realistic swap time" (organisers, 28 Nov). 120 s: land and
+         # disarm, a person swaps the pack, power-up, GPS/EKF re-lock and pre-arm checks.
+         SWAP_TIME = float(_os.environ.get("UAVX_SWAP", "120"))
+         CHECKIN_S = float(_os.environ["UAVX_CHECKIN"]) if _os.environ.get("UAVX_CHECKIN") else None
++        RELIEF_AHEAD = _os.environ.get("UAVX_RELIEF", "1") == "1"
++        RELIEF_LEAD_S = float(_os.environ.get("UAVX_RELIEFLEAD", "30"))
++        RELIEF_ROTATE = _os.environ.get("UAVX_ROTATE", "0") == "1"
++        ROT_BAT = float(_os.environ.get("UAVX_ROTBAT", "80"))
++        ROT_GAP_S = float(_os.environ.get("UAVX_ROTGAP", "0"))
++        ROT_KEEP = int(_os.environ.get("UAVX_ROTKEEP", "0"))
++        PASS_CIRCULATION = _os.environ.get("UAVX_CIRC", "1") == "1"
++        RELIEVED_RETASKABLE = _os.environ.get("UAVX_RETASK", "1") == "1"
++        # lost-link return: a searcher silent this long flies back toward the GCS. 300 s sent
++        # far-strip searchers (out of contact most of the time by design) on ~1 km check-in trips
++        # several times per sortie; battery RTH and the GCS battery bound already cover a lost link.
++        LOST_LINK_ABORT = float(_os.environ.get("UAVX_ABORT", "900"))
++        PRIORITY_DEADLINE = float(_os.environ.get("UAVX_PDEADLINE", "120")) or None
++        MULE_LINGER_S = float(_os.environ.get("UAVX_LINGER", "0")) or None
++        MULE_DEFER_S = float(_os.environ.get("UAVX_MULEDEFER", "0")) or None
++        MULE_DEFER_MIN_D = float(_os.environ.get("UAVX_MULEDEFER_D", "0"))
++        # Span push on by default (28 Nov): 195/200 vs 192/200 on seeds 0-19, 388/400 over seeds 0-39
++        # with shadow on; report time unchanged. UAVX_SPANPUSH=0 turns it off.
++        SPAN_PUSH = _os.environ.get("UAVX_SPANPUSH", "1") == "1"
++        PASS_RESUME = _os.environ.get("UAVX_RESUME", "0") == "1"
++        SHADOW_MET_ALIVE = _os.environ.get("UAVX_METALIVE", "0") == "1"
++        EMERGENCY_SEP = _os.environ.get("UAVX_EMSEP", "1") == "1"
++        SPAN_GOSSIP = _os.environ.get("UAVX_SPANGOSSIP", "0") == "1"
++        PASS_CREDIT = _os.environ.get("UAVX_CREDIT", "0") == "1"
++        IF_LOST = int(_os.environ.get("UAVX_IFLOST", "2"))     # 1: only with no standby in contact, 2: always
++        IF_LOST_LATE_S = float(_os.environ.get("UAVX_IFLATE", "60"))
++        AVOID_GUARD = int(_os.environ.get("UAVX_AVOIDGUARD", "2"))
++        AVOID_GUARD_M = float(_os.environ.get("UAVX_AGM", "1.5"))
++        VSEP_GUARD = _os.environ.get("UAVX_VSEP", "1") == "1"
++        KEEP_LAND = _os.environ.get("UAVX_KEEPLAND", "1") == "1"
++        DEAF_GUARD = _os.environ.get("UAVX_DEAF", "1") == "1"
+         # contact points within radio range of the GCS but clear of the pads
+-        MULE_SLOTS = [(-615.0, 42.0), (-615.0, -42.0)]
++        # 27/28 Nov: the old slots, (-615, +-42) at cruise height (22-32 m), were 49-52 m from the
++        # GCS antenna in 3-D: at or past R_COMM, and always in the degraded band (> 0.8 R_COMM), so
++        # a mule could hover there for minutes without getting its imagery through. The slots now
++        # sit 34 m from the antenna on the ground plane, >= 21 m from every pad, and the mule
++        # descends to MULE_ALT over them (3-D distance ~36 m, inside the clean band).
++        if _os.environ.get("UAVX_MULEFIX", "1") == "1":
++            MULE_SLOTS = [(-625.0, 32.0), (-625.0, -32.0)]
++            MULE_ALT = 15.0
++        else:
++            MULE_SLOTS = [(-615.0, 42.0), (-615.0, -42.0)]
++        # A shorter radio (params.yaml R_COMM < ~45 m) puts those slots past the clean band, or out of
++        # range (R_COMM 30: 36 m > 30 m, reports only arrived on landing). Then the mules use two
++        # closer, lower slots west of the GCS on the open apron: 21 m+ from every pad, R_SAFE + 2 m
++        # apart, ~23 m from the antenna at R_SAFE 20 (clean band down to R_COMM ~29 m). 12 m high, not
++        # lower: every cruise layer (25-31 m) stays < R_SAFE above a mule there, so the R_SAFE hold
++        # keeps a second mule from flying over it and then descending onto it (seen at 8 m, rc30
++        # combined seed 41: 19.8 m). UAVX_MULEADAPT=0 turns this off.
++        if (MULE_ALT and _os.environ.get("UAVX_MULEADAPT", "1") == "1"
++                and _os.environ.get("UAVX_MULEFIX", "1") == "1"):
++            _sx, _sy = MULE_SLOTS[0]
++            _d3 = ((_sx - GCS_POS[0]) ** 2 + (_sy - GCS_POS[1]) ** 2 + (MULE_ALT - GCS_POS[2]) ** 2) ** 0.5
++            if _d3 > 0.8 * COMM_RANGE:
++                _half = max(11.0, ((R_SAFE or 20.0) + 2.0) / 2.0)
++                MULE_SLOTS = [(GCS_POS[0] - 18.0, _half), (GCS_POS[0] - 18.0, -_half)]
++                MULE_ALT = 12.0
++        if FENCE_RECTS and MULE_ALT and _os.environ.get("UAVX_MULEFIX", "1") == "1":
++            MULE_SLOTS, MULE_ALT = _fence_slots(COMM_RANGE, R_SAFE or 20.0, GCS_POS, PADS, NUM_UAVS, FENCE_RECTS)
++            # very short radio (R_COMM < 32 m): the only slots in reach are on the apron itself, among the
++            # pads, and a UAV can be pinned in the fence corner by a cleared UAV that never yields (R_COMM 30,
++            # gcs_blackout seed 44: 18 m for 190 s). Then right of way only on final descent / climb-out.
++            APRON_FINAL_ONLY = (_os.environ.get("UAVX_APRONFINAL", "1") == "1"
++                                and any(x < FENCE_RECTS[0][0] for x, _ in MULE_SLOTS))
+         ARM_R0 = 0.7 * COMM_RANGE
+         ARM_SPACING = 0.8 * COMM_RANGE
+         ARM_SPACING_MIN = 0.6 * COMM_RANGE
+diff --git a/uavx_sim/controllers/swarm_supervisor/uavx/gcs.py b/uavx_sim/controllers/swarm_supervisor/uavx/gcs.py
+index e546866..effb7d0 100644
+--- a/uavx_sim/controllers/swarm_supervisor/uavx/gcs.py
++++ b/uavx_sim/controllers/swarm_supervisor/uavx/gcs.py
+@@ -165,7 +165,52 @@ class GroundStation:
+         if task is not None and self.slot_cmd_seq.get(uid, (None, None))[0] != task:
+             self.slot_cmd_seq[uid] = (task, seq)
+         return {"seq": seq, "t_sent": now, "expiry": now + C.COMMAND_EXPIRY, "task": task,
+-                "delivered": self.delivered_ids(), "drain": uid in self.drain}
++                "delivered": self.delivered_ids(), "drain": uid in self.drain,
++                "relieves": getattr(self, "relief_of", {}).get(uid),
++                "book": ((now, {u: t for u, t in self.tasks.items()
++                                if t is not None and t[0] == A.SEARCH and t[2] is not None and len(t[2]) == 3})
++                         if C.SPAN_GOSSIP else None),
++                "if_lost": self._if_lost(uid, now) if C.IF_LOST else None}
++
++    def _if_lost(self, uid, now):
++        """IF_LOST: with no standby left, a silent searcher's strips go to a neighbour only
++        when the GCS presumes it lost (its battery bound), and that neighbour is usually out
++        of range by then: it swept its old span for up to ~15 min more (double_failure seed 11).
++        So every command to a searcher says in advance which silent neighbours' strips it takes
++        if it hears nothing newer by their presumption time: [(t_presume, merged search task)]."""
++        if not C.STABLE_LANES or uid not in self.lane_of:
++            return None
++        t = self.tasks.get(uid)
++        if t is None or t[0] != A.SEARCH or t[2] is None or len(t[2]) != 3:
++            return None
++        def standby(v):                           # in contact, no strips: it will take (or shadow) them
++            k = self.known.get(v)
++            return v not in self.lane_of and k is not None and not k["lost"] and k["status"] != A.EMERGENCY
++        if C.IF_LOST == 1 and any(standby(v) for v in range(1, C.NUM_UAVS + 1)):
++            return None
++        shadowed = set(getattr(self, "shadow_of", {}).values())
++        drain = max(C.DRAIN_CRUISE, C.DRAIN_HOVER)
++        out = []
++        for u, (a, b) in self.lane_of.items():
++            k = self.known.get(u)
++            if (u == uid or k is None or not k["lost"] or k["status"] != A.ACTIVE or u in shadowed):
++                continue
++            # overdue: past the latest time a live UAV would have landed (it turns home with
++            # RTH_MARGIN above the energy to get there, so lands with >= RESERVE + RTH_MARGIN).
++            # A live far searcher is silent for most of its sortie, so silence alone is no sign.
++            due = k["last_seen"] + max(0.0, k["battery"] - C.RESERVE - C.RTH_MARGIN) / drain
++            if now < due + C.IF_LOST_LATE_S:
++                continue
++            live = sorted(((v, sp) for v, sp in self.lane_of.items() if v != u), key=lambda kv: kv[1][0])
++            left = [v for v, sp in live if sp[1] < a]
++            right = [v for v, sp in live if sp[0] > b]
++            cand = ([left[-1]] if left else []) + ([right[0]] if right else [])
++            if uid not in cand or min(cand, key=lambda x: self.lane_of[x][1] - self.lane_of[x][0]) != uid:
++                continue
++            ua, ub = self.lane_of[uid]
++            tp = k["last_seen"] + self._silence_allowed(u)
++            out.append((round(tp, 1), u, (A.SEARCH, None, ("S", (min(ua, a), max(ub, b)), t[2][2]))))
++        return out or None
+ 
+     def task_acknowledged(self, uid):
+         """True if a heartbeat shows `uid` applied a command carrying its
+@@ -829,9 +874,18 @@ class SearchStation(GroundStation):
+                  if uid not in self.known
+                  or (self.known[uid]["status"] != A.EMERGENCY
+                      and (not self.known[uid]["lost"]
+-                          or now - self.known[uid]["last_seen"] < self._silence_allowed(uid))
++                          or now - self.known[uid]["last_seen"] - self._deaf_time(self.known[uid]["last_seen"], now)
++                          < self._silence_allowed(uid))
+                      and not (uid in self.presumed
+                               and self.known[uid]["last_seen"] <= self.presumed[uid]))}
++        # a UAV with no strips of its own (a standby lost while shadowing) is otherwise dropped
++        # silently: say so once, so the operator sees the fleet is one standby short
++        gone = self.__dict__.setdefault("gone_logged", set())
++        gone &= set(self.known) - alive
++        for uid in sorted(set(self.known) - alive - gone):
++            gone.add(uid)
++            if uid not in self.lane_of:
++                self.log(f"GCS: UAV{uid} presumed lost (no strips of its own) -> one standby fewer")
+         if C.STABLE_LANES:
+             n = self._update_spans(alive, now)
+             searchers = list(usable)
+@@ -912,6 +966,16 @@ class SearchStation(GroundStation):
+                 self._set_task(uid, (A.SEARCH, None, ("S", lane, n)), ("SEARCH", lane), now)
+             else:
+                 self._set_task(uid, (A.HOME, None, None), ("HOME",), now)
++        if C.STABLE_LANES and C.SPAN_PUSH:
++            # a searcher out of contact whose strips changed (a neighbour's strips merged in)
++            # gets the new span in its task now, so the first command it hears carries it:
++            # a mule acked at the slot turns straight back out of range, often before the GCS
++            # has planned with its heartbeat, and then sweeps the old span until the next trip
++            for uid, lane in self.lane_of.items():
++                t = self.tasks.get(uid)
++                if (uid not in usable and t is not None and t[0] == A.SEARCH and t[2] is not None
++                        and len(t[2]) == 3 and t[2][1:] != (lane, n)):
++                    self._set_task(uid, (A.SEARCH, None, ("S", lane, n)), ("SEARCH", lane), now)
+ 
+     def _update_spans(self, alive, now=0.0):
+         """Stable lane partition (STABLE_LANES): the area keeps NUM_UAVS fixed
+@@ -939,6 +1003,11 @@ class SearchStation(GroundStation):
+                 self.lane_of[v] = self.lane_of.pop(u)
+                 self.log(f"GCS: UAV{u} home for a battery swap -> standby UAV{v} takes strips "
+                          f"{self.lane_of[v][0]}-{self.lane_of[v][1]}")
++        rel = self.__dict__.setdefault("relief_of", {})
++        for v in [v for v in rel if v not in self.lane_of or rel[v] in self.lane_of]:
++            del rel[v]
++        if C.RELIEF_AHEAD and spares:
++            self._relieve_ahead(alive, spares, now)
+         shadow = self.__dict__.setdefault("shadow_of", {})     # standby -> silent searcher it covers
+         for v, u in list(shadow.items()):
+             k, kv = self.known.get(u), self.known.get(v)
+@@ -947,6 +1016,8 @@ class SearchStation(GroundStation):
+             reported = bool(r and len(r[0]) >= 5 and r[0][3] == u and r[0][4] == until)
+             if (u not in self.lane_of or (k and not k["lost"]) or (kv and kv["status"] in (A.RTH, A.SERVICE))
+                     or reported or (until is not None and now > until + 5.0)):
++                if C.SHADOW_MET_ALIVE and reported and r[1] == "met":
++                    self.__dict__.setdefault("alive_at", {})[u] = now   # the shadow met it: alive then
+                 del shadow[v]                     # owner heard again / reassigned, shadow went home or ended
+                 self.shadow_until.pop(v, None)
+                 if u in self.lane_of and k and not k["lost"]:
+@@ -964,7 +1035,11 @@ class SearchStation(GroundStation):
+                 self.lane_of[v] = self.lane_of.pop(u)
+                 self.log(f"GCS: UAV{u} presumed lost -> standby UAV{v} takes strips {sp[0]}-{sp[1]}")
+         if C.SHADOW_AFTER_S:
+-            silent = sorted((now - self.known[u]["last_seen"], u) for u in self.lane_of
++            met = getattr(self, "alive_at", {}) if C.SHADOW_MET_ALIVE else {}
++            # silence counted from the last sign of life: heard by the GCS, or met by a shadow (else
++            # a searcher a shadow already found alive stays the longest silent and is shadowed
++            # again, while a dead one waits for its battery bound; double_failure seed 33)
++            silent = sorted((now - max(self.known[u]["last_seen"], met.get(u, -1e9)), u) for u in self.lane_of
+                             if u in self.known and self.known[u]["lost"] and u not in shadow.values()
+                             and self.known[u]["status"] == A.ACTIVE)
+             waiting = any(p["delivered"] is None and p["prio"] > 1 and pid not in self.detections
+@@ -982,20 +1057,35 @@ class SearchStation(GroundStation):
+         order = sorted(self.lane_of.items(), key=lambda kv: kv[1][0])
+         live = [(u, sp) for u, sp in order if u in alive]
+         if live and len(live) < len(order):
+-            for u, (a, b) in order:
+-                if u in alive:
++            # Each run of strips left by UAVs presumed lost (several can go in one step) goes to
++            # the narrower live span beside it, as one piece, so spans never overlap. (Merging
++            # one lost UAV at a time could jump over another one lost in the same step and make
++            # two spans overlap, then min() of no neighbours stopped the GCS: T_MAX 15 min.)
++            dead = [(u, sp) for u, sp in order if u not in alive]
++            for u, _ in dead:
++                del self.lane_of[u]
++            covered = lambda k: any(sp[0] <= k <= sp[1] for sp in self.lane_of.values())
++            for u, (a, b) in dead:
++                if covered(a):
++                    continue                      # already merged as part of an earlier run
++                lo, hi = a, b                     # grow to the whole run of uncovered strips
++                while lo - 1 >= 0 and not covered(lo - 1):
++                    lo -= 1
++                while hi + 1 < self.n_lanes and not covered(hi + 1):
++                    hi += 1
++                left = [v for v, sp in self.lane_of.items() if sp[1] == lo - 1]
++                right = [v for v, sp in self.lane_of.items() if sp[0] == hi + 1]
++                cand = left[:1] + right[:1]
++                if not cand:
+                     continue
+-                left = [v for v, sp in live if sp[1] < a]
+-                right = [v for v, sp in live if sp[0] > b]
+-                cand = ([left[-1]] if left else []) + ([right[0]] if right else [])
+                 width = lambda v: self.lane_of[v][1] - self.lane_of[v][0]
+                 v = min(cand, key=width)
+                 va, vb = self.lane_of[v]
+-                self.lane_of[v] = (min(va, a), max(vb, b))
+-                del self.lane_of[u]
+-                live = [(x, self.lane_of[x]) for x, _ in live]
+-                self.log(f"GCS: UAV{u} presumed lost -> its strips {a}-{b} go to UAV{v} "
+-                         f"(now {self.lane_of[v][0]}-{self.lane_of[v][1]})")
++                self.lane_of[v] = (min(va, lo), max(vb, hi))
++                for x, (xa, xb) in dead:
++                    if lo <= xa and xb <= hi:
++                        self.log(f"GCS: UAV{x} presumed lost -> its strips {xa}-{xb} go to UAV{v} "
++                                 f"(now {self.lane_of[v][0]}-{self.lane_of[v][1]})")
+         for uid in sorted(alive):
+             if uid in self.lane_of or not self.lane_of or C.SEARCH_SPARES:
+                 continue                          # with standby UAVs, a returning UAV becomes a standby
+@@ -1007,6 +1097,63 @@ class SearchStation(GroundStation):
+                 self.log(f"GCS: UAV{uid} back -> takes strips {mid + 1}-{b} from UAV{w}")
+         return self.n_lanes
+ 
++    def _relieve_ahead(self, alive, spares, now):
++        """RELIEF_AHEAD (make-before-break battery swaps): the GCS predicts, from each
++        searcher's last heard battery and position, when it must turn for home, and
++        launches the standby early enough to reach that searcher's strips as it leaves.
++        Without this the standby took over only once the searcher was back on the pad,
++        so every swap left its strips unwatched for the searcher's trip home plus the
++        standby's trip out (far strips: ~3-4 min). The relieved searcher no longer owns
++        strips, so the GCS sends it home the next time it hears it; out of contact it
++        turns for home on its own battery rule, as it would have anyway."""
++        if any(p["delivered"] is None and p["prio"] > 1 and pid not in self.detections
++               for pid, p in self.pois.items()):
++            return                                # a waiting priority region needs the standby
++        xmin, xmax, _, _ = C.SEARCH_AREA
++        w = (xmax - xmin) / max(1, self.n_lanes)
++        drain = max(C.DRAIN_CRUISE, C.DRAIN_HOVER)
++        v = spares[0]
++        pv = A.pad_position(v)
++        due = []
++        for u, (a, b) in self.lane_of.items():
++            k = self.known.get(u)
++            if k is None or u not in alive or k["status"] != A.ACTIVE:
++                continue
++            if u in getattr(self, "shadow_of", {}).values():
++                continue
++            cx = xmin + w * (a + b + 1) / 2.0
++            bat = k["battery"] - drain * (now - k["last_seen"])          # predicted now
++            t_left = (bat - A.energy_to_home_from(u, cx, 0.0, C.BASE_ALT) - C.RTH_MARGIN) / drain
++            lead = math.hypot(cx - pv[0], pv[1]) / C.CRUISE_SPEED + C.BASE_ALT / C.CLIMB_SPEED + C.RELIEF_LEAD_S
++            if t_left <= lead:
++                due.append((t_left, u))
++        rot = not due
++        if not due and C.RELIEF_ROTATE and len(spares) > C.ROT_KEEP and now - getattr(self, "_last_relief", -1e9) >= C.ROT_GAP_S:
++            # rotation: relieve the lowest-battery searcher whenever the standby is on its pad,
++            # so battery swaps are spread over time instead of the whole fleet at once
++            for u, (a, b) in self.lane_of.items():
++                k = self.known.get(u)
++                if (k is None or u not in alive or k["status"] != A.ACTIVE
++                        or u in getattr(self, "shadow_of", {}).values()):
++                    continue
++                bat = k["battery"] - drain * (now - k["last_seen"])
++                if bat <= C.ROT_BAT:
++                    due.append(((bat - C.ROT_BAT) * 1e3, u))
++        if not due:
++            return
++        key, u = min(due)
++        why = "rotation (spread battery swaps)" if rot else f"due home in ~{max(0.0, key):.0f}s"
++        self._last_relief = now
++        self.__dict__.setdefault("relief_of", {})[v] = u
++        if C.RELIEVED_RETASKABLE:
++            self._set_task(u, (A.HOME, None, None), ("HOME",), now)   # any command that reaches it says so
++        spares.remove(v)
++        a, b = self.lane_of.pop(u)
++        self.lane_of[v] = (a, b)
++        self.relieved_ahead = getattr(self, "relieved_ahead", 0) + 1
++        self.log(f"GCS: UAV{u} {why} -> standby UAV{v} launched ahead to take "
++                 f"strips {a}-{b}")
++
+     def _shadow_evidence(self, now):
+         """A bounded shadow that swept its owner's strips for SHADOW_PROOF_S without ever
+         coming into radio reach of it, while the GCS did not hear the owner either, is
+@@ -1026,6 +1173,28 @@ class SearchStation(GroundStation):
+                 self.log(f"GCS: UAV{v} swept UAV{owner}'s strips {swept:.0f}s without meeting it, "
+                          f"silent {now - k['last_seen']:.0f}s -> UAV{owner} presumed lost")
+ 
++    def own_radio(self, now, down):
++        """The GCS knows when its own radio is down (modem offline): record those spans."""
++        start = getattr(self, "_down_from", None)
++        if down and start is None:
++            self._down_from = now
++        elif not down and start is not None:
++            self.__dict__.setdefault("deaf", []).append((start, now))
++            self._down_from = None
++
++    def _deaf_time(self, t0, now):
++        """DEAF_GUARD: seconds in (t0, now) during which the GCS's own radio was down. That
++        silence says nothing about any UAV, so it does not count toward presuming one lost.
++        Without this, with 15 min batteries a 180 s GCS blackout made the GCS presume five live
++        searchers lost within a minute (combined seed 49), and the merge cascade stopped it.
++        (Hearing no UAV is not used: with every searcher out of range that is normal.)"""
++        if not C.DEAF_GUARD:
++            return 0.0
++        spans = list(getattr(self, "deaf", []))
++        if getattr(self, "_down_from", None) is not None:
++            spans.append((self._down_from, now))
++        return sum(max(0.0, min(e, now) - max(s, t0)) for s, e in spans)
++
+     def _silence_allowed(self, uid):
+         """How long a silent UAV keeps its lane before the GCS presumes it dead.
+ 
+@@ -1060,15 +1229,24 @@ class SearchStation(GroundStation):
+                 self.responder.pop(pid, None)
+                 continue
+             uid = self.responder.get(pid)
+-            if uid is not None and (uid not in alive or uid in out
+-                                    or self.known.get(uid, {}).get("status") in (A.RTH, A.SERVICE)):
++            kt = self.known.get(uid, {}).get("task") if uid is not None else None
++            took_it = bool(kt and kt[0] == A.SURVEY and kt[2] == pid)
++            dl = self.__dict__.setdefault("resp_deadline", {})
++            overdue = uid is not None and C.PRIORITY_DEADLINE and now > dl.get(pid, 1e18)
++            if uid is not None and (uid not in alive or uid in out or overdue
++                                    or self.known.get(uid, {}).get("status") in (A.RTH, A.SERVICE, A.EMERGENCY, A.FAILED)
++                                    or (uid not in usable and not took_it)):
++                if overdue:
++                    self.__dict__.setdefault("resp_skip", {}).setdefault(pid, set()).add(uid)
++                # out of contact before its heartbeat showed the task: it may never get it
+                 self.log(f"GCS: responder UAV{uid} for {pid} unavailable -> reassigning")
++                self.responder.pop(pid, None)
+                 uid = None
+             if uid is None:
+                 cands = []
+                 for v in usable:
+                     k = self.known[v]
+-                    if v in out or v in self.relays:
++                    if v in out or v in self.relays or v in getattr(self, "resp_skip", {}).get(pid, ()):
+                         continue
+                     need = A.energy_for_slot(v, k["pos"], (p["x"], p["y"]), C.BASE_ALT)
+                     if k["battery"] - need >= 0.0:
+@@ -1078,6 +1256,10 @@ class SearchStation(GroundStation):
+                     continue                    # retry next plan cycle (a UAV will come in range)
+                 uid = min(cands)[-1]
+                 self.log(f"GCS: high-priority region {pid} -> UAV{uid}")
++                k = self.known[uid]
++                d = math.hypot(k["pos"][0] - p["x"], k["pos"][1] - p["y"])
++                if C.PRIORITY_DEADLINE:
++                    dl[pid] = now + 2.0 * d / C.CRUISE_SPEED + C.BASE_ALT / C.CLIMB_SPEED + C.SURVEY_TIME + C.PRIORITY_DEADLINE
+             self.responder[pid] = uid
+             out[uid] = pid
+         return out
+diff --git a/uavx_sim/controllers/swarm_supervisor/uavx/metrics.py b/uavx_sim/controllers/swarm_supervisor/uavx/metrics.py
+index a5a9324..983435e 100644
+--- a/uavx_sim/controllers/swarm_supervisor/uavx/metrics.py
++++ b/uavx_sim/controllers/swarm_supervisor/uavx/metrics.py
+@@ -251,9 +251,8 @@ class Metrics:
+         self._episodes(air, now)
+         self._silence(now)
+         self._safety(now, dt)
+-        xmin, xmax, ymin, ymax = C.GEOFENCE
+         for u in sim.uavs:
+-            if not (xmin <= u.pos[0] <= xmax and ymin <= u.pos[1] <= ymax):
++            if not A.in_fence(u.pos[0], u.pos[1]):
+                 self.fence_violations += 1
+         if now >= self._next_state:
+             self._next_state += 1.0
+diff --git a/uavx_sim/controllers/swarm_supervisor/uavx/sim.py b/uavx_sim/controllers/swarm_supervisor/uavx/sim.py
+index e080ec8..305f8f7 100644
+--- a/uavx_sim/controllers/swarm_supervisor/uavx/sim.py
++++ b/uavx_sim/controllers/swarm_supervisor/uavx/sim.py
+@@ -67,7 +67,9 @@ class SwarmSim:
+         self.ber_restore = []                # (time, value) scheduled channel-quality restores
+         self.apron_owner = None              # UAV cleared to take off / land (APRON_CONTROL)
+         self.gossip_log = []                 # (t, record, from, to) detection records handed over
+-        self.apron_grants = []               # (t, uav, "launch" | "land")
++        self.apron_grants = []               # (t, uav, "launch" | "land" | "revoke")
++        self._apron_prog = None              # (owner, closest 3-D distance to its pad so far, when) (APRON_FIX)
++        self._apron_bar = {}                 # uav -> no landing clearance before this time (APRON_FIX)
+         # Stagger periodic traffic so packets aren't all in the same step.
+         self.next_hb = {u.id: 0.1 * u.id for u in self.uavs}
+         self.next_cmd = {u.id: 0.05 + 0.1 * u.id for u in self.uavs}
+@@ -474,6 +476,8 @@ class SwarmSim:
+         self._generate(radios, now)
+         self.channel.step(t0, now)
+         self._dispatch()
++        if hasattr(self.gcs, "own_radio"):
++            self.gcs.own_radio(now, now < self.gcs_down_until)
+         self.gcs.update(now)
+ 
+         self._beacons()
+@@ -539,6 +543,24 @@ class SwarmSim:
+                 b = live[bid]
+                 if rng.random() < p_loss:
+                     continue
++                for x, y in ((a, b), (b, a)):        # relief handshake: "your strips are mine, go home"
++                    if (getattr(x, "relieves", None) == y.id and y.status == A.ACTIVE
++                            and y.task[0] == A.SEARCH and x.task[0] == A.SEARCH
++                            and y.task[2][:2] == x.task[2][:2]):
++                        if C.RELIEVED_RETASKABLE:
++                            y.task = (A.HOME, None, None)    # still ACTIVE: the GCS can re-task it on the way
++                            y.relieved_home, y._hh = True, None
++                        else:
++                            y.status = A.RTH
++                        x.relief_pending = None
++                        y._say(f"relieved on its strips by UAV{x.id} -> home for a battery swap")
++                if C.SPAN_GOSSIP:
++                    for src, dst in ((a, b), (b, a)):
++                        if src.book is not None and (dst.book is None or src.book[0] > dst.book[0]):
++                            dst.book = src.book
++                    for x, y in ((a, b), (b, a)):
++                        if x.adopt_book(y.id, now):
++                            self.__dict__.setdefault("book_adopted", []).append((round(now, 1), x.id, y.id))
+                 acked = a.det_acked | b.det_acked
+                 a.det_acked |= acked
+                 b.det_acked |= acked
+@@ -558,19 +580,39 @@ class SwarmSim:
+         if not C.APRON_CONTROL:
+             return
+         reach = (C.R_SAFE or 20.0) + 15.0
++        # APRON_FIX (new fence, 30 Nov): the apron is a 30 x 42 m dead end, so a UAV that has just
++        # taken off keeps the apron until it is well clear of it (a lander cleared head-on pushed it back
++        # into the fence corner: baseline seed 77), and an owner stalled at its layer by a UAV pinned
++        # next to it loses the clearance for a while, so the pinned UAV can get out.
++        reach_out = reach + 30.0 if C.APRON_HOLD_OUT else reach
+         o = self.apron_owner
+         if o is not None:
+             u = self.uav(o)
+-            px, py, _ = A.pad_position(o)
++            px, py, pz = A.pad_position(o)
+             h = math.hypot(u.pos[0] - px, u.pos[1] - py)
+             homing = u.status == A.RTH or (u.status == A.ACTIVE and u.task[0] == A.HOME)
+             if (u.status in (A.FAILED, A.EMERGENCY, A.SERVICE)
+                     or (u.status == A.READY and not u.wants_apron())
+-                    or (u.status == A.ACTIVE and not homing and h > reach)
++                    or (u.status == A.ACTIVE and not homing and h > reach_out)
+                     or (homing and not u.wants_apron())):
+                 self.apron_owner = o = None
++            elif C.APRON_FIX and homing and u.airborne:
++                d = math.dist(u.pos, (px, py, pz))
++                p = self._apron_prog
++                if p is None or p[0] != o or d < p[1] - 1.0:
++                    self._apron_prog = (o, d, now)
++                elif (now - p[2] > C.APRON_STALL_S and u.pos[2] >= u.cruise_alt - 2.0
++                      and any(v is not u and v.airborne
++                              and math.hypot(v.pos[0] - u.pos[0], v.pos[1] - u.pos[1]) < (C.R_SAFE or 20.0) + 3.0
++                              and abs(v.pos[2] - u.pos[2]) < (C.R_SAFE or 20.0) for v in self.uavs)):
++                    self._apron_bar[o] = now + C.APRON_BAR_S
++                    self.apron_grants.append((round(now, 1), o, "revoke"))
++                    self.events.append((now, f"GCS: UAV{o} stalled over the apron next to another UAV -> "
++                                             f"clearance withdrawn for {C.APRON_BAR_S:.0f}s"))
++                    self.apron_owner = o = None
++                    self._apron_prog = None
+         if o is None:
+-            want = [u for u in self.uavs if u.wants_apron()]
++            want = [u for u in self.uavs if u.wants_apron() and self._apron_bar.get(u.id, -1.0) <= now]
+             land = sorted((u for u in want if u.airborne),
+                           key=lambda u: math.dist(u.pos[:2], A.pad_position(u.id)[:2]))
+             launch = []
+@@ -604,7 +646,8 @@ class SwarmSim:
+             u.back_off = False
+             u.clear_of = []
+             u.sep_from = []
+-            u.keepout = [(e.pos[0], e.pos[1]) for e in falling if e is not u and (
++            u.sep_close = []                  # sep_from partners already inside R_SAFE + AVOID_GUARD_M (3-D)
++            u.keepout = [(e.pos[0], e.pos[1], e.pos[2]) for e in falling if e is not u and (
+                 e.radio_ok and u.id in self.net.links.get(e.id, {})
+                 or math.dist(e.pos, u.pos) < 60.0)]
+         air = [u for u in self.uavs if u.airborne and u.status != A.FAILED]
+@@ -628,6 +671,20 @@ class SwarmSim:
+                         y.hold_vertical = True
+                         if dz < 8.0 and h < 25.0:
+                             y.back_off = True
++                if C.VSEP_GUARD and C.R_SAFE and h < C.R_SAFE and A.EMERGENCY not in (a.status, b.status):
++                    # Vertical safety net: inside R_SAFE horizontally, a UAV climbing or descending
++                    # toward another stops once they are within R_SAFE + AVOID_GUARD_M (3-D), and backs
++                    # off inside R_SAFE + 0.5. The 12 m yield above assumes R_SAFE <= ~18 m layers:
++                    # with R_SAFE 16, R_COMM 22 a mule arriving at cruise height over another mule at the
++                    # same slot was 17.8 m above it (no hold) and descended onto it (15.7 m).
++                    # It cannot act in a run that stays above R_SAFE + AVOID_GUARD_M.
++                    d3 = math.dist(a.pos, b.pos)
++                    if d3 < C.R_SAFE + C.AVOID_GUARD_M:
++                        for y_, o_ in ((a, b), (b, a)):
++                            if abs(y_.vdir) > 0.5 and y_.vdir * (o_.pos[2] - y_.pos[2]) > 0:
++                                y_.hold_vertical = True
++                                if d3 < C.R_SAFE + 0.5:
++                                    y_.back_off = True
+                 if h < 25.0 and dz < 7.5:
+                     # Horizontal yield: a levelled UAV doesn't close in on a
+                     # UAV that is off its layer within 7.5 m of our altitude.
+@@ -644,6 +701,15 @@ class SwarmSim:
+                         ux, uy = _away(sx, sy, h, o.id)
+                         push = 10.0 * (C.EMERGENCY_KEEPOUT - h) / C.EMERGENCY_KEEPOUT + 2.0
+                         o.avoid = (o.avoid[0] + ux * push, o.avoid[1] + uy * push)
++                if (C.EMERGENCY_SEP and C.R_SAFE and h < C.R_SAFE + 12.0 and dz < C.R_SAFE
++                        and (a.status == A.EMERGENCY) != (b.status == A.EMERGENCY)):
++                    # A failsafe descent can't manoeuvre: the other UAV alone keeps
++                    # R_SAFE, whether it is below the falling one or above it.
++                    o, e, sx, sy = (b, a, -dx, -dy) if a.status == A.EMERGENCY else (a, b, dx, dy)
++                    o.sep_from.append((e.pos[0], e.pos[1]))
++                    ux, uy = _away(sx, sy, h, o.id)          # unit vector e -> o
++                    out = 2.0 + 8.0 * max(0.0, C.R_SAFE + 12.0 - h) / 12.0
++                    o.avoid = (o.avoid[0] - uy * 3.0 + ux * out, o.avoid[1] + ux * 3.0 + uy * out)
+                 if (C.R_SAFE and h < C.R_SAFE + 12.0 and dz < C.R_SAFE
+                         and A.EMERGENCY not in (a.status, b.status)):
+                     # R_SAFE assurance: inside R_SAFE + 8 m neither UAV may close in
+@@ -651,6 +717,9 @@ class SwarmSim:
+                     # pass each other starboard to starboard, no deadlock).
+                     a.sep_from.append((b.pos[0], b.pos[1]))
+                     b.sep_from.append((a.pos[0], a.pos[1]))
++                    if math.dist(a.pos, b.pos) < C.R_SAFE + C.AVOID_GUARD_M:
++                        a.sep_close.append((b.pos[0], b.pos[1]))
++                        b.sep_close.append((a.pos[0], a.pos[1]))
+                     ux, uy = _away(dx, dy, h, a.id)          # unit vector b -> a
+                     side = 3.0
+                     out = 1.0 + 4.0 * max(0.0, C.R_SAFE + 12.0 - h) / 12.0   # and apart: the gap only grows
+@@ -664,14 +733,27 @@ class SwarmSim:
+                         ux, uy = _away(ot.pos[0] - ow.pos[0], ot.pos[1] - ow.pos[1], h, ot.id)
+                         ot.avoid = (ot.avoid[0] + ux * 4.0, ot.avoid[1] + uy * 4.0)
+                         ot.sep_from.append((ow.pos[0], ow.pos[1]))
++                        if C.R_SAFE and math.dist(ot.pos, ow.pos) < C.R_SAFE + C.AVOID_GUARD_M:
++                            ot.sep_close.append((ow.pos[0], ow.pos[1]))
+                     continue
+                 if d < C.MIN_SEPARATION:
+                     ux, uy = _away(dx, dy, h, a.id)
+                     push = 6.0 * (C.MIN_SEPARATION - d) / C.MIN_SEPARATION
+                     a.avoid = (a.avoid[0] + ux * push, a.avoid[1] + uy * push)
+                     b.avoid = (b.avoid[0] - ux * push, b.avoid[1] - uy * push)
+-        if C.APRON_CONTROL and self.apron_owner is not None:
+-            o = self.uav(self.apron_owner)          # cleared for the apron: never yields
++        o = self.uav(self.apron_owner) if C.APRON_CONTROL and self.apron_owner is not None else None
++        if o is not None and C.KEEP_LAND and any(
++                e is not o and math.hypot(e.pos[0] - o.pos[0], e.pos[1] - o.pos[1]) < C.EMERGENCY_KEEPOUT + 10.0
++                for e in falling):
++            o = None                                # a failsafe descent cannot yield: the apron owner must
++        if o is not None and C.APRON_FINAL_ONLY:
++            px, py, _ = A.pad_position(o.id)
++            if math.hypot(o.pos[0] - px, o.pos[1] - py) > 3.0:
++                o = None                            # not right over its pad (final descent / climb-out): it yields
++                # (no altitude condition: at its layer over the pad it must be able to START the descent,
++                # else the 12 m vertical yield to UAVs holding ~60 m away stalls it: R_COMM 30 baseline 50)
++        if o is not None:
++            # cleared for the apron: never yields
+             o.hold_vertical = o.back_off = False
+             o.clear_of, o.avoid = [], (0.0, 0.0)
+             # ... except at the hard floor: it does not close in on anyone just outside R_SAFE
+diff --git a/uavx_sim/gazebo/cam_test.py b/uavx_sim/gazebo/cam_test.py
+index bc18927..9ae78fe 100644
+--- a/uavx_sim/gazebo/cam_test.py
++++ b/uavx_sim/gazebo/cam_test.py
+@@ -29,16 +29,7 @@ sys.path.insert(0, HERE)
+ sys.path.insert(0, os.path.dirname(HERE))
+ from mav import Drone                                  # noqa: E402
+ from perception.geo import ArucoGeolocator, Pose      # noqa: E402
+-
+-
+-def image_to_bgr(msg):
+-    a = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
+-    if msg.encoding in ("rgb8", "bgr8"):
+-        a = a[:, :msg.width * 3].reshape(msg.height, msg.width, 3)
+-        return cv2.cvtColor(a, cv2.COLOR_RGB2BGR) if msg.encoding == "rgb8" else a.copy()
+-    if msg.encoding == "mono8":
+-        return a[:, :msg.width].copy()
+-    raise ValueError(f"encoding {msg.encoding}")
++from ros_image import image_to_bgr                     # noqa: E402
+ 
+ 
+ class Cam(Node):
+diff --git a/uavx_sim/gazebo/fake_sitl/pymavlink/__init__.py b/uavx_sim/gazebo/fake_sitl/pymavlink/__init__.py
+new file mode 100644
+index 0000000..99dcbb4
+--- /dev/null
++++ b/uavx_sim/gazebo/fake_sitl/pymavlink/__init__.py
+@@ -0,0 +1,2 @@
++"""Stand-in for pymavlink used ONLY by gazebo/fake_sitl_run.py: a kinematic ArduCopter
++behind the same calls swarm_client.py / mav.py make. Never on the path in a real run."""
+diff --git a/uavx_sim/gazebo/fake_sitl/pymavlink/mavutil.py b/uavx_sim/gazebo/fake_sitl/pymavlink/mavutil.py
+new file mode 100644
+index 0000000..f6bc885
+--- /dev/null
++++ b/uavx_sim/gazebo/fake_sitl/pymavlink/mavutil.py
+@@ -0,0 +1,164 @@
++"""Fake mavutil: N kinematic ArduCopters sharing one accelerated sim clock.
++
++Implements only what gazebo/mav.py uses: mavlink_connection(url) -> connection with
++wait_heartbeat, target_system, recv_match, set_mode, mav.command_long_send,
++mav.set_position_target_local_ned_send, mav.param_set_send; mode_string_v10; and the
++mavlink constants it reads. Vehicles are created from $FAKE_MANIFEST (spawn per URL).
++Time: sim seconds = wall seconds x $FAKE_RATE (default 5)."""
++import json, math, os, queue, threading, time
++
++
++class _M:
++    MAV_CMD_SET_MESSAGE_INTERVAL = 511
++    MAV_CMD_COMPONENT_ARM_DISARM = 400
++    MAV_CMD_NAV_TAKEOFF = 22
++    MAV_CMD_DO_CHANGE_SPEED = 178
++    MAV_CMD_DO_MOUNT_CONTROL = 205
++    MAV_MODE_FLAG_SAFETY_ARMED = 128
++    MAV_FRAME_LOCAL_NED = 1
++    MAV_MOUNT_MODE_MAVLINK_TARGETING = 2
++    MAV_PARAM_TYPE_REAL32 = 9
++    MAVLINK_MSG_ID_LOCAL_POSITION_NED = 32
++    MAVLINK_MSG_ID_ATTITUDE = 30
++    MAVLINK_MSG_ID_SYS_STATUS = 1
++    MAVLINK_MSG_ID_SYSTEM_TIME = 2
++
++
++mavlink = _M
++RATE = float(os.environ.get("FAKE_RATE", "5"))
++_T0 = time.time()
++
++
++def sim_now():
++    return (time.time() - _T0) * RATE
++
++
++class _Msg:
++    def __init__(self, kind, src, **kw):
++        self._kind, self._src = kind, src
++        self.__dict__.update(kw)
++
++    def get_type(self):
++        return self._kind
++
++    def get_srcSystem(self):
++        return self._src
++
++
++def mode_string_v10(msg):
++    return msg.mode_name
++
++
++class _Vehicle:
++    def __init__(self, sysid, spawn_enu):
++        self.sysid = sysid
++        e, n, u = spawn_enu
++        self.ned = [n, e, -u]                  # NED: x north, y east, z down
++        self.target = list(self.ned)
++        self.armed, self.mode = False, "STABILIZE"
++        self.speed = 10.0
++        self.q = queue.Queue()
++        self.lock = threading.Lock()
++        threading.Thread(target=self._physics, daemon=True).start()
++
++    def _physics(self):
++        last, next_tel, next_hb = sim_now(), 0.0, 0.0
++        while True:
++            time.sleep(0.02)
++            now = sim_now()
++            dt, last = now - last, now
++            with self.lock:
++                if self.armed:
++                    if self.mode == "LAND":
++                        self.target = [self.ned[0], self.ned[1], 0.0]
++                    dx, dy = self.target[0] - self.ned[0], self.target[1] - self.ned[1]
++                    dh = math.hypot(dx, dy)
++                    step = min(dh, self.speed * dt)
++                    self.v_ned = (0.0, 0.0)
++                    if dh > 1e-6:
++                        self.ned[0] += dx / dh * step
++                        self.ned[1] += dy / dh * step
++                        if dt > 0:
++                            self.v_ned = (dx / dh * step / dt, dy / dh * step / dt)
++                    dz = self.target[2] - self.ned[2]
++                    self.ned[2] += max(-2.5 * dt, min(2.5 * dt, dz))
++                    if self.mode == "LAND" and self.ned[2] > -0.05:
++                        self.ned[2] = 0.0
++                        self.armed = False
++                if now >= next_tel:
++                    next_tel = now + 0.1
++                    vx, vy = getattr(self, "v_ned", (0.0, 0.0)) if self.armed else (0.0, 0.0)
++                    vz = 0.0
++                    self.q.put(_Msg("LOCAL_POSITION_NED", self.sysid, x=self.ned[0], y=self.ned[1], z=self.ned[2],
++                                    vx=vx, vy=vy, vz=vz, time_boot_ms=int(now * 1000)))
++                    self.q.put(_Msg("ATTITUDE", self.sysid, roll=0.0, pitch=0.0, yaw=0.0))
++                if now >= next_hb:
++                    next_hb = now + 1.0
++                    self.q.put(_Msg("HEARTBEAT", self.sysid, base_mode=128 if self.armed else 0,
++                                    mode_name=self.mode))
++                    self.q.put(_Msg("SYS_STATUS", self.sysid, battery_remaining=-1))
++
++    def command(self, cmd, p):
++        with self.lock:
++            if cmd == _M.MAV_CMD_COMPONENT_ARM_DISARM:
++                self.armed = p[0] == 1 and self.mode == "GUIDED"
++            elif cmd == _M.MAV_CMD_NAV_TAKEOFF and self.armed:
++                self.target = [self.ned[0], self.ned[1], -float(p[6])]
++            elif cmd == _M.MAV_CMD_DO_CHANGE_SPEED:
++                self.speed = float(p[1])
++        self.q.put(_Msg("COMMAND_ACK", self.sysid, command=cmd, result=0))
++
++
++_VEH = {}
++_LOCK = threading.Lock()
++
++
++def _vehicle(url):
++    with _LOCK:
++        if not _VEH:
++            man = json.load(open(os.environ["FAKE_MANIFEST"]))
++            for v in man["vehicles"]:
++                _VEH[v["endpoints"]["mavlink"]] = _Vehicle(v["sysid"], v["spawn"]["enu"])
++        return _VEH[url]
++
++
++class _Mav:
++    def __init__(self, veh):
++        self.v = veh
++
++    def command_long_send(self, sysid, comp, cmd, conf, *p):
++        self.v.command(cmd, p)
++
++    def set_position_target_local_ned_send(self, t, sysid, comp, frame, mask, x, y, z, *rest):
++        with self.v.lock:
++            if self.v.armed and self.v.mode == "GUIDED":
++                self.v.target = [x, y, z]
++
++    def param_set_send(self, sysid, comp, name, value, ptype):
++        if name in (b"WPNAV_SPEED", "WPNAV_SPEED"):
++            with self.v.lock:
++                self.v.speed = value / 100.0
++
++
++class _Conn:
++    def __init__(self, url):
++        self.v = _vehicle(url)
++        self.mav = _Mav(self.v)
++        self.target_system = 0
++
++    def wait_heartbeat(self, timeout=None):
++        self.target_system = self.v.sysid
++
++    def recv_match(self, blocking=True, timeout=0.5):
++        try:
++            return self.v.q.get(timeout=timeout if blocking else 0)
++        except queue.Empty:
++            return None
++
++    def set_mode(self, mode):
++        with self.v.lock:
++            self.v.mode = mode
++
++
++def mavlink_connection(url, **kw):
++    return _Conn(url)
+diff --git a/uavx_sim/gazebo/fake_sitl_run.py b/uavx_sim/gazebo/fake_sitl_run.py
+new file mode 100644
+index 0000000..f9f2c4e
+--- /dev/null
++++ b/uavx_sim/gazebo/fake_sitl_run.py
+@@ -0,0 +1,65 @@
++"""Smoke test of the Gazebo bridge (swarm_client.py) WITHOUT Gazebo or ArduPilot.
++
++A fake pymavlink (gazebo/fake_sitl/pymavlink) flies eight kinematic ArduCopters from the
++organisers' pads, at FAKE_RATE x real time. swarm_client.py runs unchanged against them:
++arming, take-off, guided setpoints from the same planner and separation rules, scripted
++faults (--faults), landing on the pads. No camera, so no markers: this checks the flight
++and fault plumbing, not detection. Pass = the client ends "done", every UAV is on the
++ground, no traceback.
++
++    python3 gazebo/fake_sitl_run.py --duration 400 --rate 8
++"""
++import argparse, json, os, subprocess, sys, tempfile, time
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++ROOT = os.path.dirname(HERE)
++
++ap = argparse.ArgumentParser()
++ap.add_argument("--duration", type=float, default=400.0, help="search duration (sim s)")
++ap.add_argument("--rate", type=float, default=8.0, help="sim seconds per wall second")
++ap.add_argument("--n", type=int, default=8)
++ap.add_argument("--script", default=None, help="JSON [[t, kind, arg], ...]; default: one hard failure + a GCS blackout")
++ap.add_argument("--timeout", type=float, default=1200.0, help="wall seconds")
++a = ap.parse_args()
++
++tmp = tempfile.mkdtemp(prefix="fake_sitl_")
++vehicles = []
++for i in range(a.n):
++    x, y = -606.0 - 6.0 * (i // 6), -15.0 + 6.0 * (i % 6)      # organisers' apron, rows of 6
++    vehicles.append({"name": f"uav{i + 1}", "sysid": i + 1, "spawn": {"enu": [x, y, 0.0]},
++                     "endpoints": {"mavlink": f"udp:127.0.0.1:{14650 + 10 * i}"},
++                     "capabilities": {"sensors": []}})
++man = os.path.join(tmp, "manifest.json")
++json.dump({"vehicles": vehicles}, open(man, "w"))
++script = a.script
++if script is None:
++    script = os.path.join(tmp, "script.json")
++    json.dump([[120.0, "fail", "hard random"], [200.0, "gcs_blackout", 40.0]], open(script, "w"))
++
++env = dict(os.environ, FAKE_MANIFEST=man, FAKE_RATE=str(a.rate),
++           PYTHONPATH=os.path.join(HERE, "fake_sitl") + os.pathsep + os.environ.get("PYTHONPATH", ""))
++cmd = [sys.executable, os.path.join(HERE, "swarm_client.py"), "--manifest", man, "--no-camera",
++       "--panel-port", "0", "--duration", str(a.duration), "--script", script]
++t0 = time.time()
++p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=a.timeout)
++out = p.stdout + p.stderr
++lines = out.splitlines()
++done = [l for l in lines if l.startswith("done:")]
++last = [l for l in lines if l.startswith("[t=")]
++tb = "Traceback" in out
++open(os.path.join(tmp, "client.log"), "w").write(out)
++for l in lines:                       # keep the repo clean: move the client's run folder into tmp
++    if " -> " in l and "gazebo_runs" in l:
++        d = l.rsplit(" -> ", 1)[1].strip()
++        if os.path.isdir(d):
++            import shutil
++            shutil.move(d, os.path.join(tmp, "run"))
++        break
++print("\n".join(l for l in lines if any(k in l for k in ("FAULT", "presumed", "WATCHDOG", "ARM FAILED", "done:", "Error"))))
++print("\n".join(last[-2:]))
++print(f"wall {time.time() - t0:.0f} s; exit {p.returncode}; done line: {bool(done)}; traceback: {tb}; log {tmp}/client.log")
++if tb:
++    print(out[out.index("Traceback"):][:3000])
++ok = p.returncode == 0 and bool(done) and not tb
++print("FAKE_SITL", "PASS" if ok else "FAIL")
++sys.exit(0 if ok else 1)
+diff --git a/uavx_sim/gazebo/ros_image.py b/uavx_sim/gazebo/ros_image.py
+new file mode 100644
+index 0000000..174a011
+--- /dev/null
++++ b/uavx_sim/gazebo/ros_image.py
+@@ -0,0 +1,16 @@
++"""ROS 2 sensor_msgs/Image -> OpenCV BGR array. Shared by the mission client (swarm_client.py) and
++the camera test tool (cam_test.py), so the mission client never imports cam_test.py, which is a
++development tool that reads the simulator's ground truth (never part of a judged run)."""
++
++import cv2
++import numpy as np
++
++
++def image_to_bgr(msg):
++    a = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
++    if msg.encoding in ("rgb8", "bgr8"):
++        a = a[:, :msg.width * 3].reshape(msg.height, msg.width, 3)
++        return cv2.cvtColor(a, cv2.COLOR_RGB2BGR) if msg.encoding == "rgb8" else a.copy()
++    if msg.encoding == "mono8":
++        return a[:, :msg.width].copy()
++    raise ValueError(f"encoding {msg.encoding}")
+diff --git a/uavx_sim/gazebo/swarm_client.py b/uavx_sim/gazebo/swarm_client.py
+index 77d568f..5b5dc25 100644
+--- a/uavx_sim/gazebo/swarm_client.py
++++ b/uavx_sim/gazebo/swarm_client.py
+@@ -32,9 +32,12 @@ import time
+ 
+ HERE = os.path.dirname(os.path.abspath(__file__))
+ ROOT = os.path.dirname(HERE)
+-sys.path.insert(0, HERE)
+-sys.path.insert(0, ROOT)
++# order matters: uavx_sim/perception/ (the ArUco package) must win over
++# controllers/swarm_supervisor/perception.py (the Webots person counter), else
++# `from perception.geo import ...` fails before the first take-off
+ sys.path.insert(0, os.path.join(ROOT, "controllers", "swarm_supervisor"))
++sys.path.insert(0, ROOT)
++sys.path.insert(0, HERE)
+ os.environ.setdefault("UAVX_PROFILE", "stage2")
+ os.environ.setdefault("UAVX_WORLD", "organiser")
+ 
+@@ -248,7 +251,7 @@ class Cameras:
+         from rclpy.node import Node
+         from rclpy.qos import qos_profile_sensor_data
+         from sensor_msgs.msg import Image
+-        from cam_test import image_to_bgr
++        from ros_image import image_to_bgr
+         self._conv = image_to_bgr
+         rclpy.init()
+         self.node = Node("ace_swarm_client")
+diff --git a/uavx_sim/params.yaml b/uavx_sim/params.yaml
+index 19c2eb9..6916aec 100644
+--- a/uavx_sim/params.yaml
++++ b/uavx_sim/params.yaml
+@@ -3,9 +3,10 @@
+ 
+ # Following parameters must be incorporated in your developed code/algorithm/script.
+ 
+-R_SAFE: 20               # meters (min. inter-UAV distance)
++R_SAFE: 20               # meters  (min. inter-UAV distance)
+ 
+-R_COMM: 50               # meters (max. distance for communicating target points between UAVs and GCS)
++R_COMM: 100               # meters  (max. distance for communicating target points between UAVs and GCS)
+ 
+ T_MAX_BATTERY: 20        # minutes (max. battery time for UAVs)
+ 
++# You can use the above parameters in your solution, but you have make agnostic to the values of these parameters. In other words, your solution should work for any values of these parameters.
+\ No newline at end of file
+diff --git a/uavx_sim/tests/test_apron_fix.py b/uavx_sim/tests/test_apron_fix.py
+new file mode 100644
+index 0000000..b104abf
+--- /dev/null
++++ b/uavx_sim/tests/test_apron_fix.py
+@@ -0,0 +1,103 @@
++"""The apron under the organisers' 30 Nov geofence is a 30 x 42 m dead end (APRON_FIX, docs/SWARM_FINAL.md):
++a UAV that has just taken off keeps the apron until it is well clear, and an owner stalled at its layer next
++to a UAV pinned against the fence loses the clearance for a while (baseline seed 77 at R_COMM 100)."""
++
++import unittest
++
++from helpers import A, quiet_sim, override
++from uavx import gcs as G
++
++APRON = dict(APRON_CONTROL=True, PADS=(-606.0, -15.0, 6.0), PADS_PER_ROW=6, PAD_LIST=None, R_SAFE=20.0,
++             GCS_POS=(-615.0, 0.0, 2.0),
++             FENCE_RECTS=[(-600.0, 500.0, -500.0, 500.0), (-630.0, -600.0, -21.0, 21.0)],
++             GEOFENCE=(-630.0, 500.0, -500.0, 500.0), APRON_STALL_S=15.0, APRON_BAR_S=30.0)
++
++
++def _stalled(sim):
++    """UAV2 cleared to land, at its layer 3.5 m from its pad; UAV1 pinned against the apron fence 22 m away."""
++    u7, u8 = sim.uav(2), sim.uav(1)
++    px, py, _ = A.pad_position(2)
++    u7.status, u7.task, u7.pos = A.RTH, (A.HOME, None, None), [px + 3.2, py + 1.4, u7.cruise_alt]
++    u8.status, u8.task, u8.pos = A.ACTIVE, (A.SEARCH, None, None), [-624.0, -13.0, u7.cruise_alt + 0.8]
++    sim.apron_owner = 2
++    return u7, u8
++
++
++class StalledOwner(unittest.TestCase):
++    def test_stalled_owner_loses_the_clearance_for_a_while(self):
++        with override(APRON_FIX=True, **APRON):
++            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
++            _stalled(sim)
++            for t in range(0, 20):
++                sim._apron(float(t))
++            self.assertNotEqual(sim.apron_owner, 2)
++            self.assertIn("revoke", [g[2] for g in sim.apron_grants])
++            sim._apron(30.0)
++            self.assertNotEqual(sim.apron_owner, 2)       # barred for APRON_BAR_S
++
++    def test_without_the_fix_it_keeps_the_clearance(self):
++        with override(APRON_FIX=False, **APRON):
++            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
++            _stalled(sim)
++            for t in range(0, 20):
++                sim._apron(float(t))
++            self.assertEqual(sim.apron_owner, 2)
++
++    def test_an_owner_making_progress_keeps_it(self):
++        with override(APRON_FIX=True, **APRON):
++            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
++            u7, _ = _stalled(sim)
++            for t in range(0, 20):
++                u7.pos[2] -= 1.5                           # descending onto its pad
++                sim._apron(float(t))
++            self.assertEqual(sim.apron_owner, 2)
++
++
++class LauncherKeepsTheApron(unittest.TestCase):
++    """UAVX_APRONFIX=2 only (measured, not the default: it shifts every launch slightly, docs/SWARM_FINAL.md)."""
++    def _launched(self, fix):
++        with override(APRON_FIX=fix, APRON_HOLD_OUT=fix, **APRON):
++            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
++            u8 = sim.uav(1)
++            px, py, _ = A.pad_position(1)
++            u8.status, u8.task, u8.pos = A.ACTIVE, (A.SEARCH, None, None), [px + 45.0, py, u8.cruise_alt]
++            sim.apron_owner = 1
++            sim._apron(0.0)
++            return sim.apron_owner
++
++    def test_launcher_45_m_out_still_holds_the_apron(self):
++        self.assertEqual(self._launched(True), 1)
++
++    def test_without_the_fix_it_is_released_at_35_m(self):
++        self.assertNotEqual(self._launched(False), 1)
++
++
++if __name__ == "__main__":
++    unittest.main()
++
++
++class ShortRadioFinalOnly(unittest.TestCase):
++    """R_COMM < 32 m (APRON_FINAL_ONLY): the UAV cleared to land must be able to START its descent over its pad
++    while others hold ~60 m away on lower layers (R_COMM 30 baseline seed 50: it hovered 225 s, then battery-landed)."""
++
++    def test_owner_over_its_pad_at_its_layer_can_descend(self):
++        with override(APRON_FINAL_ONLY=True, **APRON):
++            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
++            own, hold = sim.uav(2), sim.uav(1)
++            px, py, _ = A.pad_position(2)
++            own.status, own.task, own.pos, own.vdir = A.RTH, (A.HOME, None, None), [px, py, own.cruise_alt], -5.0
++            hold.status, hold.task, hold.pos = A.RTH, (A.HOME, None, None), [px + 18.0, py - 56.0, own.cruise_alt - 4.6]
++            sim.apron_owner = 2
++            sim._collision_avoidance()
++            self.assertFalse(own.hold_vertical)
++
++    def test_owner_still_approaching_yields(self):
++        with override(APRON_FINAL_ONLY=True, **APRON):
++            sim = quiet_sim(scenario=False, gcs_cls=G.SearchStation)
++            own, other = sim.uav(2), sim.uav(1)
++            px, py, _ = A.pad_position(2)
++            own.status, own.task, own.pos = A.RTH, (A.HOME, None, None), [px + 30.0, py, own.cruise_alt]
++            other.status, other.task, other.pos = A.ACTIVE, (A.SEARCH, None, None), [px + 15.0, py, own.cruise_alt - 0.8]
++            sim.apron_owner = 2
++            sim._collision_avoidance()
++            self.assertNotEqual(own.avoid, (0.0, 0.0))       # 15 m away and not over its pad: no right of way
+diff --git a/uavx_sim/tests/test_fair_play.py b/uavx_sim/tests/test_fair_play.py
+new file mode 100644
+index 0000000..1ac2fc0
+--- /dev/null
++++ b/uavx_sim/tests/test_fair_play.py
+@@ -0,0 +1,70 @@
++"""Fair play (manual section 8): the judged entry point, gazebo/swarm_client.py, and every module it
++imports from this repository must never read the simulator's truth (ground_truth.json, the world SDF)
++or import the development tools that do (gazebo/cam_test.py)."""
++
++import ast
++import os
++import unittest
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++SEARCH = [os.path.join(ROOT, "gazebo"), ROOT, os.path.join(ROOT, "controllers", "swarm_supervisor")]
++DEV_TOOLS = {"cam_test", "fault_drill", "fly_test", "small_test", "plate_zoom", "detector_variants"}
++
++
++def _resolve(name):
++    parts = name.split(".")
++    for base in SEARCH:
++        for cand in (os.path.join(base, *parts) + ".py", os.path.join(base, *parts, "__init__.py")):
++            if os.path.exists(cand):
++                return cand
++    return None
++
++
++def _imports(path):
++    tree = ast.parse(open(path).read())
++    pkg = os.path.dirname(path)
++    out = []
++    for n in ast.walk(tree):
++        if isinstance(n, ast.Import):
++            out += [a.name for a in n.names]
++        elif isinstance(n, ast.ImportFrom):
++            if n.level:                                   # relative import inside a package
++                for a in n.names:
++                    base = os.path.join(pkg, *n.module.split(".")) if n.module else pkg
++                    out.append(os.path.join(base, a.name + ".py"))
++                if n.module:
++                    out.append(os.path.join(pkg, *n.module.split(".")) + ".py")
++            elif n.module:
++                out.append(n.module)
++                out += [f"{n.module}.{a.name}" for a in n.names]
++    return out
++
++
++def closure(entry):
++    seen, todo = set(), [entry]
++    while todo:
++        p = todo.pop()
++        if p in seen:
++            continue
++        seen.add(p)
++        for name in _imports(p):
++            q = name if name.endswith(".py") and os.path.exists(name) else (None if name.endswith(".py") else _resolve(name))
++            if q and q not in seen:
++                todo.append(q)
++    return seen
++
++
++class FairPlay(unittest.TestCase):
++    def test_mission_client_never_reads_truth(self):
++        files = closure(os.path.join(ROOT, "gazebo", "swarm_client.py"))
++        names = {os.path.splitext(os.path.basename(f))[0] for f in files}
++        self.assertTrue({"mav", "ros_image", "geo", "sim", "gcs", "agent"} <= names, names)
++        self.assertFalse(names & DEV_TOOLS, f"the mission client imports a dev tool: {names & DEV_TOOLS}")
++        for f in files:
++            src = open(f).read()
++            for word in ("ground_truth.json", "uavsim_runs", ".sdf"):
++                self.assertNotIn(word, src, f"{os.path.relpath(f, ROOT)} mentions {word}")
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/uavx_sim/tests/test_fence_slots.py b/uavx_sim/tests/test_fence_slots.py
+new file mode 100644
+index 0000000..c367a28
+--- /dev/null
++++ b/uavx_sim/tests/test_fence_slots.py
+@@ -0,0 +1,47 @@
++"""Mule contact slots under the organisers' 30 Nov geofence (forest + corridor + GCS apron)."""
++
++import unittest
++
++from helpers import C
++
++RECTS = [(-600.0, 500.0, -500.0, 500.0), (-630.0, -600.0, -21.0, 21.0)]
++GCS = (-615.0, 0.0, 2.0)
++PADS = (-606.0, -15.0, 6.0)
++
++
++def inside(x, y, m=3.0):
++    return any(a + m <= x <= b - m and c + m <= y <= d - m for a, b, c, d in RECTS)
++
++
++class FenceSlots(unittest.TestCase):
++    def slots(self, r_comm, r_safe=20.0):
++        return C._fence_slots(r_comm, r_safe, GCS, PADS, 8, RECTS)
++
++    def test_slots_inside_the_fence_mirrored_and_in_reach(self):
++        for r in (30.0, 40.0, 50.0, 100.0, 150.0):
++            (a, b), alt = self.slots(r)
++            self.assertEqual((a[0], a[1]), (b[0], -b[1]))
++            for x, y in (a, b):
++                self.assertTrue(inside(x, y), (r, x, y))
++                d = ((x - GCS[0]) ** 2 + (y - GCS[1]) ** 2 + (alt - GCS[2]) ** 2) ** 0.5
++                self.assertLessEqual(d, 0.9 * r + 1e-6, (r, x, y, d))
++
++    def test_corridor_slots_clear_the_pads_by_r_safe(self):
++        for r in (40.0, 50.0, 100.0):
++            (a, _), _ = self.slots(r)
++            self.assertGreater(a[0], -600.0)              # out in the corridor, not over the apron
++            used = [(PADS[0] - (k // 6) * PADS[2], PADS[1] + (k % 6) * PADS[2]) for k in range(8)]
++            clear = min(((a[0] - x) ** 2 + (abs(a[1]) - abs(y)) ** 2) ** 0.5 for x, y in used)
++            self.assertGreaterEqual(clear, 22.0 - 1e-6)
++
++    def test_more_radio_moves_the_slots_toward_the_forest(self):
++        xs = [self.slots(r)[0][0][0] for r in (40.0, 100.0, 150.0)]
++        self.assertEqual(xs, sorted(xs))
++
++    def test_short_radio_falls_back_to_the_apron(self):
++        (a, _), _ = self.slots(30.0)
++        self.assertLess(a[0], -600.0)                     # the case that turns on APRON_FINAL_ONLY
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/uavx_sim/tests/test_gcs_robustness.py b/uavx_sim/tests/test_gcs_robustness.py
+new file mode 100644
+index 0000000..1692f92
+--- /dev/null
++++ b/uavx_sim/tests/test_gcs_robustness.py
+@@ -0,0 +1,128 @@
++"""Regression tests for the 29 Nov robustness fixes (docs/SWARM_FINAL.md):
++strip merge with several UAVs lost at once, GCS radio-down time, the vertical safety net."""
++
++import unittest
++
++from helpers import A, C, quiet_sim, override
++from uavx import gcs as G
++
++
++def search_sim():
++    return quiet_sim(scenario=False, gcs_cls=G.SearchStation)
++
++
++def _spans_ok(tc, lane_of, n):
++    spans = sorted(lane_of.values())
++    covered = [k for a, b in spans for k in range(a, b + 1)]
++    tc.assertEqual(sorted(covered), list(range(n)), f"spans must tile 0..{n - 1} exactly once: {spans}")
++
++
++class StripMerge(unittest.TestCase):
++    def _gcs(self):
++        sim = search_sim()
++        g = sim.gcs
++        g.n_lanes = 7
++        g.lane_of = {u: (u - 1, u - 1) for u in range(1, 8)}
++        return g
++
++    def test_two_neighbours_lost_in_one_step_never_overlap(self):
++        # merging one lost UAV at a time could jump over the other one and make spans overlap,
++        # then a later step found no neighbour and min() of an empty list stopped the GCS
++        with override(STABLE_LANES=True, SHADOW_AFTER_S=None, RELIEF_AHEAD=False, SEARCH_SPARES=1):
++            for lost in ({1, 2}, {3, 4}, {6, 7}, {2, 3, 4}, {1, 3}):
++                g = self._gcs()
++                alive = set(range(1, 8)) - lost
++                g._update_spans(alive, now=100.0)
++                self.assertTrue(all(u in alive for u in g.lane_of), lost)
++                _spans_ok(self, g.lane_of, 7)
++
++    def test_single_loss_goes_to_the_narrower_neighbour(self):
++        with override(STABLE_LANES=True, SHADOW_AFTER_S=None, RELIEF_AHEAD=False, SEARCH_SPARES=1):
++            g = self._gcs()
++            g.lane_of[2] = (1, 2)            # UAV2 already holds two strips
++            del g.lane_of[3]
++            g._update_spans(set(range(1, 8)) - {4}, now=100.0)   # UAV4 (strip 3) lost
++            self.assertEqual(g.lane_of[5], (3, 4))                # to UAV5 (narrower), not UAV2
++            _spans_ok(self, g.lane_of, 7)
++
++
++class GcsRadioDown(unittest.TestCase):
++    def test_own_radio_down_time_is_not_silence(self):
++        with override(DEAF_GUARD=True):
++            g = search_sim().gcs
++            g.own_radio(10.0, True)
++            g.own_radio(40.0, False)
++            self.assertAlmostEqual(g._deaf_time(0.0, 100.0), 30.0)
++            self.assertAlmostEqual(g._deaf_time(20.0, 100.0), 20.0)
++            g.own_radio(90.0, True)                               # down again, still down now
++            self.assertAlmostEqual(g._deaf_time(0.0, 100.0), 40.0)
++        with override(DEAF_GUARD=False):
++            self.assertEqual(g._deaf_time(0.0, 100.0), 0.0)
++
++
++class VerticalSafetyNet(unittest.TestCase):
++    def test_no_descent_onto_a_uav_below_inside_r_safe(self):
++        # R_SAFE 16, a UAV 17 m straight above another, descending: it must hold (R_SAFE + 1.5)
++        with override(R_SAFE=16.0, VSEP_GUARD=True, AVOID_GUARD_M=1.5):
++            sim = quiet_sim(scenario=False)
++            lo, hi = sim.uavs[0], sim.uavs[1]
++            for u in sim.uavs[2:]:
++                u.status = A.READY
++            for u, z in ((lo, 12.0), (hi, 29.0)):
++                u.status = A.ACTIVE
++                u.pos = [100.0, 100.0, z]
++            lo.vdir, hi.vdir = 0.0, -5.0
++            sim._collision_avoidance()
++            self.assertTrue(hi.hold_vertical)
++            self.assertFalse(lo.hold_vertical)
++            hi.pos[2] = 28.2                                      # inside R_SAFE + 0.5: back off
++            sim._collision_avoidance()
++            self.assertTrue(hi.back_off)
++
++    def test_no_effect_outside_the_margin(self):
++        with override(R_SAFE=16.0, VSEP_GUARD=True, AVOID_GUARD_M=1.5):
++            sim = quiet_sim(scenario=False)
++            lo, hi = sim.uavs[0], sim.uavs[1]
++            for u in sim.uavs[2:]:
++                u.status = A.READY
++            for u, z in ((lo, 12.0), (hi, 32.0)):                 # 20 m apart > 17.5
++                u.status = A.ACTIVE
++                u.pos = [100.0, 100.0, z]
++            lo.vdir, hi.vdir = 0.0, -5.0
++            sim._collision_avoidance()
++            self.assertFalse(hi.hold_vertical)
++
++
++class KeepLanding(unittest.TestCase):
++    def test_landing_uav_below_a_failsafe_descent_finishes_landing(self):
++        # it must not divert (which from low altitude means climbing to its layer, toward the
++        # falling UAV): R_COMM 40, 12 m/s, combined seed 44 crossed at 10.9 m that way
++        with override(KEEP_LAND=True):
++            sim = search_sim()
++            u = sim.uavs[0]
++            px, py, pz = A.pad_position(u.id)
++            u.status, u.pos = A.RTH, [px + 0.5, py, pz + 3.0]
++            u.keepout = [(px + 9.0, py + 6.0, 25.0)]               # falling 11 m away, above
++            self.assertEqual(u._keep_clear((px, py, pz)), (px, py, pz))
++
++    def test_low_uav_away_from_its_pad_holds_instead_of_climbing(self):
++        with override(KEEP_LAND=True):
++            sim = search_sim()
++            u = sim.uavs[0]
++            px, py, pz = A.pad_position(u.id)
++            u.status, u.pos = A.ACTIVE, [px + 40.0, py, 5.0]
++            u.keepout = [(px + 45.0, py, 25.0)]
++            self.assertEqual(u._keep_clear((px + 46.0, py, 25.0)), (px + 40.0, py, 5.0))
++
++    def test_off_restores_the_old_divert(self):
++        with override(KEEP_LAND=False):
++            sim = search_sim()
++            u = sim.uavs[0]
++            px, py, pz = A.pad_position(u.id)
++            u.status, u.pos = A.RTH, [px + 0.5, py, pz + 3.0]
++            u.keepout = [(px + 9.0, py + 6.0, 25.0)]
++            self.assertNotEqual(u._keep_clear((px, py, pz))[:2], (px, py))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/uavx_sim/tools/fuzz_params.py b/uavx_sim/tools/fuzz_params.py
+new file mode 100644
+index 0000000..9d9742b
+--- /dev/null
++++ b/uavx_sim/tools/fuzz_params.py
+@@ -0,0 +1,89 @@
++"""Robustness sweep: random params.yaml values x random organiser categories x new seeds.
++
++Each case runs in a fresh Python process (params.yaml is read at import), so one crash or
++hang never takes the sweep down. Writes one JSON line per case to results/fuzz.jsonl and
++prints anything that crashed, timed out, broke R_SAFE (controller-caused), hit the
++geofence or emptied a battery.
++
++    python tools/fuzz_params.py --cases 300 --jobs 4 --seed 1
++"""
++import argparse, json, os, random, subprocess, sys, tempfile, concurrent.futures as cf
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++CATS = ["baseline", "uav_failure", "double_failure", "failsafe_failure", "uav_radio_outage",
++        "swarm_blackout", "gcs_blackout", "packet_loss", "battery_fault", "combined"]
++
++ONE = r'''
++import json, os, sys, traceback
++os.environ["UAVX_PROFILE"] = "stage2"; os.environ.setdefault("UAVX_WORLD", "organiser")
++sys.path.insert(0, os.path.join(sys.argv[1], "tools")); sys.path.insert(0, os.path.join(sys.argv[1], "controllers", "swarm_supervisor"))
++import org_categories as O
++cat, seed = sys.argv[2], int(sys.argv[3])
++sc = [c for c in O.CATEGORIES if c[0] == cat][0][2]
++try:
++    r = O.run((cat, sc, seed))
++    keep = ("reported", "targets", "missed", "spawn_to_gcs_mean_s", "min_separation_m", "controller_episodes",
++            "collisions", "geofence_violations", "battery_depletions", "pass")
++    print("RESULT " + json.dumps({k: r[k] for k in keep}))
++except Exception:
++    print("CRASH " + json.dumps(traceback.format_exc().splitlines()[-6:]))
++'''
++
++
++def case(args):
++    i, rcomm, rsafe, tmax, cat, seed, timeout = args
++    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
++        f.write(f"R_SAFE: {rsafe}\nR_COMM: {rcomm}\nT_MAX_BATTERY: {tmax}\n")
++        path = f.name
++    env = dict(os.environ, UAVX_PARAMS=path)
++    env.pop("UAVX_RCOMM", None); env.pop("UAVX_RSAFE", None)
++    rec = {"i": i, "R_COMM": rcomm, "R_SAFE": rsafe, "T_MAX": tmax, "cat": cat, "seed": seed}
++    try:
++        p = subprocess.run([sys.executable, "-c", ONE, ROOT, cat, str(seed)], env=env,
++                           capture_output=True, text=True, timeout=timeout)
++        out = [l for l in p.stdout.splitlines() if l.startswith(("RESULT ", "CRASH "))]
++        if not out:
++            rec["status"] = "error"; rec["detail"] = (p.stderr or "")[-600:]
++        elif out[-1].startswith("CRASH "):
++            rec["status"] = "crash"; rec["detail"] = json.loads(out[-1][6:])
++        else:
++            rec["status"] = "ok"; rec.update(json.loads(out[-1][7:]))
++    except subprocess.TimeoutExpired:
++        rec["status"] = "timeout"
++    finally:
++        os.unlink(path)
++    return rec
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--cases", type=int, default=100)
++    ap.add_argument("--jobs", type=int, default=4)
++    ap.add_argument("--seed", type=int, default=1)
++    ap.add_argument("--seed0", type=int, default=1000, help="first world seed (kept apart from the benchmark seeds)")
++    ap.add_argument("--timeout", type=float, default=900.0)
++    ap.add_argument("--rcomm", default="20,120", help="R_COMM range (m)")
++    ap.add_argument("--rsafe", default="10,40", help="R_SAFE range (m)")
++    ap.add_argument("--tmax", default="10,40", help="T_MAX_BATTERY range (min)")
++    ap.add_argument("--out", default=os.path.join(ROOT, "results", "fuzz.jsonl"))
++    a = ap.parse_args()
++    rng = random.Random(a.seed)
++    jobs = []
++    for i in range(a.cases):
++        rc, rs, tm = ([float(v) for v in x.split(",")] for x in (a.rcomm, a.rsafe, a.tmax))
++        jobs.append((i, round(rng.uniform(*rc)), round(rng.uniform(*rs)), round(rng.uniform(*tm)),
++                     rng.choice(CATS), a.seed0 + i, a.timeout))
++    bad = 0
++    with open(a.out, "a") as fo, cf.ThreadPoolExecutor(a.jobs) as ex:
++        for rec in ex.map(case, jobs):
++            fo.write(json.dumps(rec) + "\n"); fo.flush()
++            flag = rec["status"] != "ok" or rec.get("controller_episodes", 0) or rec.get("collisions", 0) \
++                or rec.get("geofence_violations", 0) or rec.get("battery_depletions", 0)
++            if flag:
++                bad += 1
++                print("FLAG", json.dumps(rec), flush=True)
++    print(f"FUZZ_DONE cases={a.cases} flagged={bad}", flush=True)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/uavx_sim/tools/org_categories.py b/uavx_sim/tools/org_categories.py
+index 61cb0d6..d45dade 100644
+--- a/uavx_sim/tools/org_categories.py
++++ b/uavx_sim/tools/org_categories.py
+@@ -94,6 +94,17 @@ def run(args):
+         end = max(f["t"] + f["duration"] for f in bl)
+         live = [u.id for u in survivors]
+         heard_after = all(sim.gcs.known.get(u, {}).get("last_seen", -1) > end for u in live)
++    # silent (hard) failure -> its strips swept again by another UAV (shadow) / formally reassigned
++    resweep, reassign = [], []
++    for f in sim.faults:
++        if f["type"] != "uav_failure" or not f.get("hard"):
++            continue
++        u, t0 = f["uav"], f["t"]
++        sh = [t for t, m in sim.events if t >= t0 and m.startswith(f"GCS: UAV{u} ")
++              and ("also sweeps" in m or "launched ahead" in m)]
++        pl = [t for t, m in sim.events if t >= t0 and f"UAV{u} presumed lost" in m]
++        reassign.append(round(pl[0] - t0, 1) if pl else None)
++        resweep.append(round(min(sh + pl) - t0, 1) if (sh or pl) else None)
+     rec = {
+         "category": name, "seed": seed, "end": r["end_reason"], "sim_time_s": r["sim_time_s"],
+         "targets": len(targets), "reported": len(reported),
+@@ -111,8 +122,10 @@ def run(args):
+         "geofence_violations": sf["geofence_violations"], "battery_depletions": sf["battery_depletions"],
+         "min_airborne_battery_pct": sf["min_airborne_battery_pct"],
+         "priority_regions": len(hp), "priority_response_s": hp_resp,
+-        "failed_uavs": failed, **presumed, "heard_after_blackout": heard_after,
++        "failed_uavs": failed, **presumed, "hard_fail_resweep_s": resweep, "hard_fail_reassign_s": reassign, "heard_after_blackout": heard_after,
+         "apron_grants": len(sim.apron_grants),
++        "apron_revokes": sum(1 for g in sim.apron_grants if g[2] == "revoke"),
++        "battery_landings": sum(1 for _, m in sim.events if "cannot reach home" in m),
+         "gossip_handovers": len(getattr(sim, "gossip_log", [])),
+         "delivered_by_carrier": sum(1 for p, g in sim.gcs.detections.items() if p in sim.search
+                                     and g.get("via") not in (None, g["uav"])),
+@@ -132,15 +145,17 @@ def _mean(v):
+ def main():
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--seeds", type=int, default=5)
++    ap.add_argument("--seed0", type=int, default=0, help="first seed (keep 0-9 for tuning, others unseen)")
+     ap.add_argument("--only", default="")
++    ap.add_argument("--tag", default="", help="suffix for the results files (variants side by side)")
+     a = ap.parse_args()
+     only = set(filter(None, a.only.split(",")))
+     cats = [c for c in CATEGORIES if not only or c[0] in only]
+-    jobs = [(n, sc, seed) for n, _, sc in cats for seed in range(a.seeds)]
++    jobs = [(n, sc, seed) for n, _, sc in cats for seed in range(a.seed0, a.seed0 + a.seeds)]
+     with mp.Pool(int(os.environ.get("UAVX_JOBS", max(1, os.cpu_count() - 1)))) as pool:
+         out = pool.map(run, jobs)
+     os.makedirs(os.path.join(ROOT, "results"), exist_ok=True)
+-    tag = f"_r{int(C.COMM_RANGE)}" if C.COMM_RANGE != 50.0 else ""
++    tag = (f"_r{int(C.COMM_RANGE)}" if C.COMM_RANGE != 50.0 else "") + (f"_{a.tag}" if a.tag else "")
+     with open(os.path.join(ROOT, "results", f"org_categories{tag}.json"), "w") as f:
+         json.dump({"config": {"R_COMM": C.COMM_RANGE, "R_SAFE": C.R_SAFE, "N": C.NUM_UAVS,
+                               "T_MAX_BATTERY_min": round(100.0 / C.DRAIN_CRUISE / 60.0, 1),
+diff --git a/uavx_sim/tools/params/batt10.yaml b/uavx_sim/tools/params/batt10.yaml
+new file mode 100644
+index 0000000..51c6338
+--- /dev/null
++++ b/uavx_sim/tools/params/batt10.yaml
+@@ -0,0 +1,3 @@
++R_SAFE: 20
++R_COMM: 100
++T_MAX_BATTERY: 10
+diff --git a/uavx_sim/tools/params/batt15.yaml b/uavx_sim/tools/params/batt15.yaml
+new file mode 100644
+index 0000000..4cce72a
+--- /dev/null
++++ b/uavx_sim/tools/params/batt15.yaml
+@@ -0,0 +1,3 @@
++R_SAFE: 20
++R_COMM: 100
++T_MAX_BATTERY: 15
+diff --git a/uavx_sim/tools/params/batt25.yaml b/uavx_sim/tools/params/batt25.yaml
+new file mode 100644
+index 0000000..f3b4ecb
+--- /dev/null
++++ b/uavx_sim/tools/params/batt25.yaml
+@@ -0,0 +1,3 @@
++R_SAFE: 20
++R_COMM: 100
++T_MAX_BATTERY: 25
+diff --git a/uavx_sim/tools/params/batt30.yaml b/uavx_sim/tools/params/batt30.yaml
+new file mode 100644
+index 0000000..5caf5d3
+--- /dev/null
++++ b/uavx_sim/tools/params/batt30.yaml
+@@ -0,0 +1,3 @@
++R_SAFE: 20
++R_COMM: 100
++T_MAX_BATTERY: 30
+diff --git a/uavx_sim/tools/targets.py b/uavx_sim/tools/targets.py
+new file mode 100644
+index 0000000..e489c4f
+--- /dev/null
++++ b/uavx_sim/tools/targets.py
+@@ -0,0 +1,48 @@
++"""Target metrics (team table, 27 Nov) from org_categories result files, side by side.
++
++    python tools/targets.py results/org_categories_A.json results/org_categories_B.json ...
++"""
++import json
++import statistics as st
++import sys
++
++BEST = {"pass": "110/110", "sites": "1100/1100", "spawn": "~200", "prio": "~140", "combined": "10/10", "silent": "~240-300"}
++
++
++def summ(path):
++    d = json.load(open(path))
++    R = d["runs"]
++    n = len(R)
++    comb = [r for r in R if r["category"] == "combined"]
++    spawn = [r["spawn_to_gcs_mean_s"] for r in R if r["spawn_to_gcs_mean_s"] is not None]
++    det = [r["detect_to_gcs_mean_s"] for r in R if r.get("detect_to_gcs_mean_s") is not None]
++    pn = [v for r in R if r["category"] == "new_priority_task" for v in r["priority_response_s"]]
++    pc = [v for r in comb for v in r["priority_response_s"]]
++    rs = [v for r in R for v in r.get("hard_fail_resweep_s", []) if v is not None]
++    ra = [v for r in R for v in r.get("hard_fail_reassign_s", []) if v is not None]
++    nofail = sum(1 for r in R for v in r.get("hard_fail_resweep_s", []) if v is None)
++    m = lambda v: round(st.mean(v), 1) if v else None
++    return {
++        "file": path.split("/")[-1], "runs": n,
++        "pass": f"{sum(r['pass']['all'] for r in R)}/{n}",
++        "sites": f"{sum(r['reported'] for r in R)}/{sum(r['targets'] for r in R)}",
++        "spawn_mean": m(spawn), "detect_to_gcs": m(det),
++        "prio_nominal": m(pn), "prio_combined": m(pc),
++        "combined": f"{sum(r['pass']['all'] for r in comb)}/{len(comb)}",
++        "resweep_mean": m(rs), "resweep_max": max(rs) if rs else None,
++        "reassign_mean": m(ra), "reassign_max": max(ra) if ra else None, "never_reswept": nofail,
++        "unsafe": sum(r["controller_episodes"] + r["collisions"] for r in R),
++        "depleted": sum(r["battery_depletions"] for r in R),
++        "min_sep": min(r["min_separation_m"] for r in R),
++        "send_to_gcs": m([r["send_to_gcs_mean_s"] for r in R if r.get("send_to_gcs_mean_s") is not None]),
++        "within10_send": (f"{sum(r.get('within_10s_of_send') or 0 for r in R)}/{sum(r['reported'] for r in R)}"
++                          if any("within_10s_of_send" in r for r in R) else None),
++    }
++
++
++if __name__ == "__main__":
++    rows = [summ(p) for p in sys.argv[1:]]
++    keys = list(rows[0])
++    w = max(len(k) for k in keys)
++    for k in keys:
++        print(f"{k:<{w}}  " + "  ".join(f"{str(r[k]):>22}" for r in rows))

@@ -55,7 +55,7 @@ collisions; fence = geofence violations under the new fence):
 <!-- nov30-notes -->
 Unsafe = controller-caused episodes below R_SAFE plus collisions. Fence = geofence violations under the new fence. *Stranded = UAVs that landed in place because they could not reach home, outside the two categories with a scripted −40 % battery fault (battery_fault, combined), where the hit UAV does this by design.
 
-Final-submission version (branch `team-final`) under the new rules, R_COMM 100, seeds 0–9 (100 runs, new-fence check added to its metrics only): 100/100 runs with a geofence violation (its mule slots (−615, ±42) are outside the fence), 0/100 passing every check, closest approach 20.2 m.
+Final-submission version (branch `team-final`) under the new rules, R_COMM 100, seeds 0–9 (100 runs, new-fence check added to its metrics only; `results/org_categories_r100_F_newfence.json`): 100/100 runs with a geofence violation (its mule slots (−615, ±42) are outside the fence), 0/100 passing every check, closest approach 20.2 m.
 <!-- /nov30-notes -->
 
 Same pass counts as before the apron fix wherever no stall happened (every set within ±0, R_COMM 100 fresh seeds 390 → 392:

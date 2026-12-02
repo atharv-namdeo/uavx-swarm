@@ -560,6 +560,8 @@ def hw_blocks():
         P("**Power modes** (detector + YOLO on the GPU, power_sweep_20261128.txt):", keep=True),
         T(["Mode", "Detector p50 / p99 (ms)", "Board power mean / max (W)", "Max temp (°C)"], prow,
           [3300, 2000, 2400, 1600], sz=15, align_from=1),
+        FIG("fig7_power.png", "Figure 7: Jetson Orin Nano Super power modes (power_sweep_20261128.txt): detector time per "
+            "frame (p50, p99) against the 100 ms budget of the 10 Hz camera, and board power (mean, max)."),
         P("Even 15 W keeps the detector within a quarter of the frame budget. Moving colour conversion and upscaling "
           "to CUDA was 2–7 ms slower in every variant (copies cost more than they save; OpenCV has no CUDA ArUco), so "
           "detection stays on the CPU and the GPU is free for other models."),

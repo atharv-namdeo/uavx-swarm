@@ -435,6 +435,21 @@ DIST_ROWS = [
     ["All combined (7 events)", "As above", "As above, overlapping", f"strip reassigned {comb['reassign'][0]:.0f} s",
      f"{comb['pass_']}/80 pass, sites {comb['completion'] - B['completion']:+.1f} %"]]
 
+fs, uo, bf = M["failsafe_failure"], M["uav_radio_outage"], M["battery_fault"]
+PSPAWN = sum(r["spawn_to_gcs_mean_s"] for r in PR) / len(PR)
+DIST_EFFECT = [
+    f"240 runs (single / double / failsafe, 80 each). Site → GCS {s1['spawn'][0]:.0f} / {dbl['spawn'][0]:.0f} / "
+    f"{fs['spawn'][0]:.0f} s; sites {s1['completion']:.1f} / {dbl['completion']:.1f} / {fs['completion']:.1f} %",
+    f"240 runs (one UAV / all UAVs / GCS, 80 each). Site → GCS {uo['spawn'][0]:.0f} / {sb['spawn'][0]:.0f} / "
+    f"{gb['spawn'][0]:.0f} s; sites 100 %",
+    f"80 runs. Site → GCS {pl['spawn'][0]:.0f} s; sites {pl['completion']:.0f} %; within 10 s of sending "
+    f"{pl['w10']:.1f} %",
+    f"{len(PR)} runs, {PREG} regions. Site → GCS {PSPAWN:.0f} s; sites "
+    f"{sum(r['reported'] for r in PR)}/{sum(r['targets'] for r in PR)}",
+    f"80 runs. Site → GCS {bf['spawn'][0]:.0f} s; sites {bf['completion']:.0f} %",
+    f"80 runs (all 7 events in each). Site → GCS {comb['spawn'][0]:.0f} s; sites {comb['completion']:.1f} %; "
+    f"within 10 s {comb['w10']:.1f} %"]
+
 SEC["7.1 Detection & diagnosis"] = [P(
     "The GCS knows only what reaches it. A missing heartbeat for 3 s marks the link lost, never the UAV. A UAV is "
     "presumed lost when it is not home by the latest time it could still be flying (its battery bound) or when it "
@@ -880,6 +895,37 @@ def build():
     for tr, row in zip(dt.findall("w:tr", NS)[1:], DIST_ROWS):
         for j, (tc, v) in enumerate(zip(tr.findall("w:tc", NS), row)):
             set_cell_text(tc, v, bold=(j == 0), sz=15)
+    # 6th column (team request): how many of our runs test it, and its effect on report time and sites reported
+    grid = dt.find("w:tblGrid", NS)
+    cols = grid.findall("w:gridCol", NS)
+    widths = [1560, 1640, 1830, 1250, 1300, 1720]
+    for c, w_ in zip(cols, widths):
+        c.set(f"{{{W}}}w", str(w_))
+    nc = copy.deepcopy(cols[-1])
+    nc.set(f"{{{W}}}w", str(widths[-1]))
+    grid.append(nc)
+    rows = dt.findall("w:tr", NS)
+    htc = rows[0].findall("w:tc", NS)[-1]
+    hcol = htc.find(".//w:rPr/w:color", NS)
+    nh = copy.deepcopy(htc)
+    rows[0].append(nh)
+    set_cell_text(nh, "Our test runs & effect", bold=True,
+                  color=hcol.get(f"{{{W}}}val") if hcol is not None else "FFFFFF")
+    for tr, v in zip(rows[1:], DIST_EFFECT):
+        ntc = copy.deepcopy(tr.findall("w:tc", NS)[-1])
+        tr.append(ntc)
+        set_cell_text(ntc, v, sz=15)
+    for tr in rows[1:]:                    # keep every row on one page
+        trpr = tr.find("w:trPr", NS)
+        if trpr is None:
+            trpr = etree.SubElement(tr, f"{{{W}}}trPr")
+            tr.remove(trpr)
+            tr.insert(0, trpr)
+        cs = trpr.find("w:cantSplit", NS)
+        if cs is None:
+            cs = etree.fromstring(f'<w:cantSplit xmlns:w="{W}"/>')
+            trpr.insert(0, cs)
+        cs.set(f"{{{W}}}val", "1")         # the template sets 0 (rows may split)
     # results table (10.1)
     rt = els[94]
     for tr in rt.findall("w:tr", NS)[1:]:
@@ -937,7 +983,12 @@ def build():
                     new += frag(gazebo_table() if blk == "GAZEBO_TABLE" else blk)
             elif txt == "7. Response to Injected Disturbances":
                 new += frag(para("Detection, response and measured recovery for each disturbance (Python simulator, "
-                                 "R_COMM 100 m, 80 runs per scenario; emergency tasks: 20 runs).", sz=18))
+                                 "R_COMM 100 m, 80 runs per scenario; emergency tasks: 20 runs). Last column: how many "
+                                 f"of our benchmark runs test it, the mean time from a site appearing to its report at "
+                                 f"the GCS (no disturbance: {s0['spawn'][0]:.0f} s) and the share of sites reported (no "
+                                 "disturbance: 100 %). The simulator's camera model gives the same site position error "
+                                 "(~1 m) in every scenario; real-time factor applies only to the Gazebo run "
+                                 "(Table 10.2).", sz=18))
                 new.append(els[72])
                 new += frag(para("", after=60))
             elif txt == "Stage 2 Submission Checklist":

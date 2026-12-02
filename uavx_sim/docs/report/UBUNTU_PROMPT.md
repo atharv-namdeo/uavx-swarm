@@ -22,6 +22,11 @@ SITL simulator** on this machine. Collect exactly those values, write them to
 4. Commits: the repo's configured author (atharv-namdeo); no Co-Authored-By or other AI credit lines; never commit
    `.handoff.local` or any secret; stage files by name.
 5. One Gazebo instance at a time. Give me a one-line update after each step.
+6. **Survive disconnects:** I reach this laptop over SSH, and a dropped SSH session kills whatever it started. Run
+   the simulator and the mission inside `tmux` on the host (`tmux new -s ace`, detach with Ctrl-b d, re-attach with
+   `tmux attach -t ace`), and stop the laptop from sleeping while it runs: prefix the long command with
+   `systemd-inhibit --what=sleep:idle --why="uavx gazebo run"`, or ask me to change the power settings.
+7. **Port 8765 is taken on this laptop** (PhoneBoxAgent): always pass `--panel-port 8766` to `swarm_client.py`.
 
 ## The values to collect
 
@@ -56,8 +61,12 @@ SITL simulator** on this machine. Collect exactly those values, write them to
 3. **The mission** (8 drones, no injected faults: the scenario that shows the system at its best).
    `sed -e "s/count: 4/count: 8/" -e "s/headless: false/headless: true/" scenarios/forest_rescue.yaml > /tmp/ace8.yaml`,
    `./bin/uavsim up /tmp/ace8.yaml --team ACE`, then:
-   - **5.5 h or more left:** `python3 /ace/gazebo/swarm_client.py` (full 2500 s search, about 3.5-4 h);
-   - **less than 5.5 h:** `python3 /ace/gazebo/swarm_client.py --duration 1200` (about 2 h).
+   - **5.5 h or more left:** `python3 /ace/gazebo/swarm_client.py --panel-port 8766` (full 2500 s search, ~3.5-4 h);
+   - **3.5 to 5.5 h left:** `python3 /ace/gazebo/swarm_client.py --panel-port 8766 --duration 1200` (about 2 h);
+   - **less than 3.5 h left:** `--duration 600` (about 1 h); below 2.5 h, do not start a run: tell me.
+   Start the simulator fresh for the mission (`./bin/uavsim down` then `up`), so the sites start on a clean clock.
+   Launch it from tmux with sleep inhibited (rules 6-7), e.g. from the host:
+   `systemd-inhibit --what=sleep:idle --why="uavx run" docker exec meity_uav_challenge bash -lc "source /opt/ros/humble/setup.bash && cd /workspace/uavsim && python3 /ace/gazebo/swarm_client.py --panel-port 8766 --duration 1200"`.
    Tell me the expected end time before you start. Keep 1.5 h after the run for steps 4-6. When it prints `done:`,
    run `./bin/uavsim down /tmp/ace8.yaml` (packs `uavsim_runs/ACE_<UTC>.tar.gz`) and `sha256sum` that file.
 

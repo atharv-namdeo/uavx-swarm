@@ -509,6 +509,12 @@ SEC["8. Safety & Collision Avoidance"] = [
        "two safety nets act only once two UAVs are within R_SAFE + 1.5 m: no push and no climb/descent toward the other."),
     BL("**Failsafe descents:** others keep R_SAFE + 5 m from a falling UAV's column, above it as well as below; a UAV "
        "nearly down on its pad finishes landing rather than climb toward it."),
+    BL("**Braking distance (real drones):** the planner's rules assume a UAV stops at once; a real ArduCopter needs ~4 s "
+       "and 20–30 m from 10–12 m/s. The Gazebo/ArduPilot client therefore never lets a drone close in on another faster "
+       "than it can still stop R_SAFE + 1 m away (braking budget 1.5 m/s², below ArduPilot's 2.5 m/s²); sideways and "
+       "away moves are free, so the side-step still works. Found in the organisers' Gazebo (run G1: 9.05 m), reproduced "
+       "and fixed on our fake autopilot with ArduPilot-like braking (8.6–14 m before, 28–34 m after, 5 runs), and "
+       "confirmed in Gazebo (run G2: 28.65 m)."),
     BL("**Apron tower:** one take-off or landing at a time, holding points in the corridor, deadlock breaker."),
     BL("**Geofence:** the union of the forest, corridor and apron; targets are clamped 15 m inside, the position is "
        "hard-clamped to the fence, and contact slots are computed inside it."),
@@ -549,7 +555,7 @@ SC_ROWS = [["S0", "baseline: no disturbance", "10", "8", "none"],
            ["S9", "combined", "10", "8", "S1, S3, S5, S6, S7, S8 and a radio outage in one run (7 events)"],
            ["S10", "emergency tasks", "10 + 2 regions", "8", "high-priority regions at 500 s and 1200 s (UAVX_PRIORITY=1)"],
            ["P1–P8", "parameter changes", "10", "8", "R_COMM 30/35/40/50/150 m, R_SAFE 30 m, battery 15/30 min (S0–S9 each)"],
-           ["G1", "Gazebo / ArduPilot SITL", "1 run", "8", "300 s search, no injected faults; §10, Table 10.2"]]
+           ["G1–G2", "Gazebo / ArduPilot SITL", "2 runs", "8", "300 s search each, no injected faults; G2 after the braking fix (§8); §10, Table 10.2"]]
 SEC["9.2 Scenarios evaluated"] = [
     P("S0–S9 are the organisers' Stage 2 disturbance categories as we implemented them (tools/org_categories.py); every "
       "Python-simulator scenario runs on new random site layouts per seed."),
@@ -659,14 +665,14 @@ RESULTS_AFTER = [
       "flight dynamics and the drones' own cameras; the radio is our model. Organiser-format logs in §13.2.",
       keep=True),
     "GAZEBO_TABLE",
-    P("Table 10.2: Gazebo run. " + gz("full_mission") + (" " + G["disturbance_run"] if G.get("disturbance_run") else "")
+    P("Table 10.2: Gazebo runs. " + gz("full_mission") + (" " + G["disturbance_run"] if G.get("disturbance_run") else "")
       + " Disturbance behaviour is measured in the Python simulator (§7, Table 10.1), which runs the same planner.", sz=17),
     P("Earlier Gazebo checks (25–27 Nov): one drone landed 0.01 m from its pad; hover detection 30/30 frames at 15–30 m "
       "and 25/30 at 35 m with the small-marker decoder (median error 0.07–0.13 m); flyovers at 8.5 m/s gave 39–57 "
       "frames per marker pass with no false detection; a 3-drone fault drill (UAV switched off, forced disarm caught by "
       "the watchdog in ~2 s, 60 s swarm blackout, a new priority region with imagery at the GCS 140 s after the click). "
       f"Camera flyover at 12 m/s: {gz('cam_12ms')}. Fake-autopilot test of the full client (8 drones, a hard failure and "
-      f"a GCS blackout): {G.get('fake_sitl') or 'FAKE_SITL PASS with the final client (2 Dec): launch, search, a hard failure, a 40 s GCS blackout and landing of every surviving drone, with no position outside the 30 Nov geofence'}.", sz=18)]
+      f"a GCS blackout): {G.get('fake_sitl') or 'FAKE_SITL PASS with the final client (2 Dec), on fake autopilots that brake like ArduPilot (2.5 m/s²): every searcher launched, two UAV failures and a 40 s GCS blackout handled, every surviving drone landed, closest pair 28–34 m in 5 runs, no position outside the 30 Nov geofence'}.", sz=18)]
 
 RES_VALUES = {
     "Completion rate (%)": (f"{B['completion']:.1f} (sites); {B['pass_']}/{B['n']} runs pass",

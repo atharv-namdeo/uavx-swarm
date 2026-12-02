@@ -56,6 +56,7 @@ The comparison below was run under the 28 Nov rules (R_COMM 50, old fence), same
 |---|---|
 | `uavx_sim/docs/SWARM_FINAL.md` | **Start here.** Final configuration vs the final-submission version: results, fixes, rejected ideas, stress tests, known limits |
 | `uavx_sim/docs/GAZEBO.md` | Running the swarm in the organisers' Gazebo sim; flight, camera and fault-drill results |
+| `uavx_sim/docs/report/` | Stage 2 technical report in the organisers' template (`build_report.py`), figures, and `UBUNTU_PROMPT.md` for the Gazebo runs |
 | `uavx_sim/docs/ORGANISER_ENV.md` | Setting up the organisers' Docker image (and the GPU fix: RTF 0.03 → 0.26) |
 | `uavx_sim/docs/PERCEPTION.md` | ArUco detection and geolocation; Jetson measurements |
 | `uavx_sim/docs/UBUNTU_TODO.md` | The work plan to submission, open organiser questions, submission checklist |

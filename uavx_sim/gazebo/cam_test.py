@@ -50,6 +50,7 @@ def main():
     ap.add_argument("--passes", default="20,25,28")
     ap.add_argument("--save", type=int, default=3, help="frames saved per altitude for the Jetson replay")
     ap.add_argument("--out", default="/ace/results/gazebo_frames")
+    ap.add_argument("--speed", type=float, default=10.0, help="flyover speed (m/s); the swarm cruises at 12")
     a = ap.parse_args()
     man = json.load(open("/tmp/uavsim/rescue/manifest.json"))
     v = man["vehicles"][0]
@@ -70,14 +71,14 @@ def main():
     d = Drone(v)
     while d.pos is None:
         time.sleep(0.2)
-    d.set_param("WPNAV_SPEED", 1000)
+    d.set_param("WPNAV_SPEED", a.speed * 100.0)
     assert d.arm(), d.statustext[-8:]
     alts = [float(x) for x in a.alts.split(",")]
     d.takeoff(alts[0])
     while d.pos[2] < alts[0] - 1.0:
         time.sleep(0.2)
     d.gimbal_down()
-    d.set_speed(10.0)
+    d.set_speed(a.speed)
     geo = ArucoGeolocator()
     out_dir = a.out
     os.makedirs(out_dir, exist_ok=True)
@@ -112,7 +113,7 @@ def main():
         print(f"alt {alt:4.0f} m: detected {seen}/{n} frames, geolocation error "
               + (f"median {e[len(e) // 2]:.2f} m, max {e[-1]:.2f} m" if e else "-")
               + f"   (camera frames so far {cam.n})")
-    # cruise-speed flyovers: how many frames see the marker in one pass at 10 m/s
+    # cruise-speed flyovers: how many frames see the marker in one pass at --speed
     for alt in [float(x) for x in a.passes.split(",") if x]:
         x0, x1 = px - 90.0, px + 90.0
         d.goto_enu(x0, py, alt)

@@ -99,6 +99,31 @@ JLOAD = json.load(open(os.path.join(JET, "replay_load_20261128T110253.json")))
 PSWEEP = re.findall(r"=== (.+?)\n.*?p50 ([\d.]+) ms, p95 [\d.]+ ms, p99 ([\d.]+) ms.*?power mean (\d+) mW, max (\d+) mW \| "
                     r"temp mean \d+ C, max (\d+) C", open(os.path.join(JET, "power_sweep_20261128.txt")).read(), re.S)
 JD = JREP["variants"]["aruco+small_1x"]["all"]
+
+
+def _radio_rows():
+    """26 Nov line-of-sight distance series from results/radio_field/field_points_clean.csv (status ok)."""
+    import csv
+    import collections
+    rows = list(csv.DictReader(open(os.path.join(RES, "radio_field", "field_points_clean.csv"))))
+    sel = [r for r in rows if r["ts"].startswith("2026-11-26") and r["test"] == "distance"]
+    ok = collections.defaultdict(list)
+    for r in sel:
+        if r["status"] == "ok":
+            ok[float(r["dist_m"])].append(r)
+    out = []
+    for d in sorted(ok):
+        rs = ok[d]
+        f = lambda k, fmt: " / ".join(fmt.format(float(r[k])) for r in rs if r[k] != "") or "–"
+        out.append([f"{d:.0f}", " / ".join(f"{100 * float(r['pdr']):.1f}".rstrip("0").rstrip(".") for r in rs) + " %",
+                    f("rssi_mean", "{:.0f}"), f("rtt_mean_ms", "{:.1f}"), f("rtt_p95_ms", "{:.0f}")])
+    for d in sorted({float(r["dist_m"]) for r in sel if r["status"] == "no_run"} - set(ok)):
+        if d > 100:
+            out.append([f"{d:.0f}", "no run could be started", "–", "–", "–"])
+    return out
+
+
+RADIO_ROWS = _radio_rows()
 JL = JLOAD["variants"]["aruco+small_1x"]["all"]
 
 
@@ -580,17 +605,41 @@ def hw_blocks():
         P("Even 15 W keeps the detector within a quarter of the frame budget. Moving colour conversion and upscaling "
           "to CUDA was 2–7 ms slower in every variant (copies cost more than they save; OpenCV has no CUDA ArUco), so "
           "detection stays on the CPU and the GPU is free for other models."),
-        P("**Radio hardware:** ESP32-S3 nodes running ESP-NOW field-test firmware and a Jetson-to-ESP32 bridge that sends "
-          "each confirmed detection as a 12-byte frame over the mesh (tools/jetson/esp_bridge.py)."),
-        P("**Radio field tests (24–28 Nov):** 52 completed runs over three days (results/radio_field/field_points_clean.csv; "
-          "18 starts that were never acknowledged and 2 duplicate saves are marked and excluded). Line-of-sight distance "
-          "series, 26 Nov (node to GCS node, 1 m above ground, vertical antenna, 200 packets of 32 B at 10 Hz per run, two "
-          "runs per distance): 93.5–100 % delivered at every distance from 5 to 180 m (median 99.5 %), round trip 4–18 ms "
-          "mean (p95 ≤ 51 ms); 82 % at 225 m; 85–99.5 % at 300 m; 34–88 % at 350 m and 8–90 % at 400 m; at 450–500 m no run "
-          "could be started. Throughput 512 kbit/s with 216 B frames at 5 m (24 Nov). The 28 Nov height and orientation runs "
-          "are not used here: their distances need confirming (a 650/450 scale was applied and some rows were entered as "
-          "both 40 m and 400 m); the tree and building runs never started. The radio model (§5.1) is not yet fitted to "
-          "these numbers.")]
+        P("**Radio hardware.** The radio is an ESP32-S3 board per UAV and one at the GCS, running our ESP-NOW firmware. "
+          "ESP-NOW sends short Wi-Fi frames (up to 250 B) straight from board to board, with no access point and no "
+          "pairing, which suits a swarm whose links come and go. Our firmware originates, relays and logs frames and "
+          "takes a send command for frames of real data. On a UAV the Jetson talks to its board over USB or the 40-pin "
+          "UART (tools/jetson/esp_bridge.py): every confirmed detection becomes one 12-byte frame (marker id 1 B, "
+          "altitude 1 B, detector time 2 B, geolocation error 2 B, sequence number 2 B, Jetson clock 4 B), routed to the "
+          "GCS board, which decodes it. The boards have been tested on stands 1–2 m above open ground, not yet on a "
+          "flying UAV."),
+        P("**How we tested (24–28 Nov).** One board sends to the GCS board (G) across open ground. A distance run "
+          "streams 200 packets of 32 B at 10 Hz and records how many arrive, their signal strength (RSSI) and the round "
+          "trip of 50 of them; an echo run sends 500 packets that G returns; a burst run sends 2,000 packets back to back "
+          "to measure throughput. 52 runs completed over three days. Every row, including 18 starts that never ran and 2 "
+          "duplicate saves (marked, not used), is in results/radio_field/field_points_clean.csv; "
+          "results/radio_field/CHANGES.txt records how the file was cleaned. Line-of-sight distance series, 26 Nov "
+          "(boards 1 m above ground, antenna vertical, two runs per distance):", keep=True),
+        T(["Distance (m)", "Packets delivered", "RSSI mean (dBm)", "Round trip mean (ms)", "Round trip p95 (ms)"],
+          RADIO_ROWS, [1500, 2300, 1900, 1900, 1700], sz=15, align_from=1),
+        FIG("fig8_radio.png", "Figure 8: ESP-NOW field series, 26 Nov (line of sight, boards 1 m above ground): share of "
+            "packets delivered and round-trip time against distance, two runs per distance (four at 400 m); at 450 and "
+            "500 m no run could be started. Dotted: the organisers' R_COMM (100 m) and our contact slots (0.7 R_COMM)."),
+        P("**What it means for the swarm.** (1) **Range:** in the open, 93.5–100 % of packets arrived at every distance "
+          "up to 180 m, so R_COMM = 100 m and our contact slots at 70 m sit well inside what the hardware does in line "
+          "of sight; beyond 200 m the link becomes unreliable (82 % at 225 m, 8–90 % at 400 m) and at 450 m it could not "
+          "be started. (2) **Signal strength** does not fall steadily with distance at 1 m height (−86 dBm at 20 m but "
+          "−68 dBm at 180 m, most likely ground reflections), so delivery, not RSSI, is the measure to judge a link by. "
+          "(3) **Latency:** round trips of 4–18 ms on average up to 180 m are well within the 20 ms per hop the model "
+          "assumes. (4) **Throughput:** up to 512 kbit/s with 216 B frames at 5 m (24 Nov; 103–208 kbit/s in the 28 Nov "
+          "repeat at a few metres). That carries detection frames and telemetry many times over, but it is about an "
+          "eighth of the 4 Mbit/s our simulator assumes for imagery: a site's 1.5 MB image set would take ~25 s over "
+          "ESP-NOW instead of ~3 s. The report times in §10 assume the 4 Mbit/s link; for the finale we will send the "
+          "detection (id, position, time) first and the images over a faster link (the boards' normal Wi-Fi mode) or at "
+          "the next contact. (5) **Not yet measured:** trees (the forest itself), heights above 2 m and antenna "
+          "orientation. The 28 Nov runs for these are not used: their distances need confirming (a 650/450 scale was "
+          "applied and some rows were entered as both 40 m and 400 m), and the tree and building runs never started. "
+          "Next: repeat them, then fit the radio model's loss-versus-distance curve to the results.")]
 
 
 SEC_AFTER = {"9.2 Scenarios evaluated": ("9.3 Onboard hardware tests", hw_blocks())}
@@ -662,7 +711,9 @@ SEC["11.2 Limitations & failure cases"] = [
        f"~3 min) and the carry home (~{B['detect'][0]:.0f} s); delivery itself is under a second."),
     BL("**The apron is a dead end inside the new fence;** the deadlock breaker resolves a stall in ~15 s plus a detour. "
        "Below R_COMM 32 m the contact slots sit on the apron and it gets crowded (tested at 30 m: 195/200)."),
-    BL("**The radio is our model** and not yet fitted to our first field measurements (§9.3, line of sight only); real links (terrain, "
+    BL("**The radio is our model** and not yet fitted to our first field measurements (§9.3, line of sight only); the "
+       "ESP-NOW throughput we measured (~0.5 Mbit/s) is about an eighth of the model's 4 Mbit/s, so image delivery would "
+       "take longer than §10 shows; real links (terrain, "
        "interference) will differ. Geolocation error is ~1 m while moving (frame/telemetry timing)."),
     BL(f"**Gazebo coverage:** {gz('full_mission', 'state how many full 8-drone Gazebo missions were completed')}")]
 SEC["12. Innovation & Technical Merit"] = [

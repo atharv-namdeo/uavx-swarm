@@ -1,0 +1,110 @@
+{
+ "run": "/ace/results/gazebo_runs/20261202T104347Z/results.json",
+ "end_reason": "time limit",
+ "sim_time_s": 700.0,
+ "wall_s": 2000.2,
+ "rtf": 0.35,
+ "offset_s": 12.6,
+ "sites_reported": 1,
+ "sites_due": 2,
+ "appear_to_gcs_mean_s": 227.6,
+ "position_error_mean_m": 0.27,
+ "min_separation_m": 9.05,
+ "controller_caused_episodes": 3,
+ "collisions": 0,
+ "geofence_violations": 0,
+ "battery_depletions": 0,
+ "landed": 4,
+ "failed_uavs": 0,
+ "n_drones": 8,
+ "connectivity_pct": 38.7,
+ "sites": [
+  {
+   "marker": 0,
+   "appear_s": 603.2,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null
+  },
+  {
+   "marker": 1,
+   "appear_s": 1644.5,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 2,
+   "appear_s": 1714.2,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 3,
+   "appear_s": -12.6,
+   "reported_s": 227.6,
+   "appear_to_gcs_s": 227.6,
+   "error_m": 0.27
+  },
+  {
+   "marker": 4,
+   "appear_s": 1787.4,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 5,
+   "appear_s": 1623.4,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 6,
+   "appear_s": 1782.5,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 7,
+   "appear_s": 913.6,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 8,
+   "appear_s": 1654.0,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 9,
+   "appear_s": 1211.5,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  }
+ ],
+ "row": {
+  "id": "G1",
+  "duration_s": "700",
+  "disturbances": "none",
+  "sites": "1/2",
+  "spawn_to_gcs_s": "227.6",
+  "min_sep_m": "9.05",
+  "landed_fence_battery": "4/8 \u00b7 0 \u00b7 0"
+ }
+}

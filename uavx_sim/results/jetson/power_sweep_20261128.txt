@@ -1,0 +1,17 @@
+=== 15W
+NV Power Mode: 15W
+aruco+small_1x: p50 17.87 ms, p95 21.64 ms, p99 22.07 ms (~56.0 fps)
+samples 62: RAM mean 1483 MB, max 1531 MB | CPU avg mean 76%, max 92% | GPU mean 88%, max 99% | power mean 12837 mW, max 14018 mW | temp mean 50 C, max 52 C
+=== 25W
+NV Power Mode: 25W
+aruco+small_1x: p50 19.12 ms, p95 23.25 ms, p99 23.52 ms (~52.3 fps)
+samples 65: RAM mean 1518 MB, max 1583 MB | CPU avg mean 78%, max 93% | GPU mean 90%, max 99% | power mean 17659 mW, max 19466 mW | temp mean 55 C, max 58 C
+=== MAXN_SUPER
+NV Power Mode: MAXN_SUPER
+aruco+small_1x: p50 15.89 ms, p95 19.46 ms, p99 20.18 ms (~62.9 fps)
+samples 56: RAM mean 1523 MB, max 1604 MB | CPU avg mean 77%, max 92% | GPU mean 88%, max 99% | power mean 19785 mW, max 21904 mW | temp mean 59 C, max 61 C
+=== MAXN_SUPER + jetson_clocks
+NV Power Mode: MAXN_SUPER
+aruco+small_1x: p50 15.93 ms, p95 19.43 ms, p99 20.53 ms (~62.8 fps)
+samples 55: RAM mean 1535 MB, max 1630 MB | CPU avg mean 77%, max 92% | GPU mean 87%, max 99% | power mean 20058 mW, max 21943 mW | temp mean 61 C, max 63 C
+restored: NV Power Mode: 25W

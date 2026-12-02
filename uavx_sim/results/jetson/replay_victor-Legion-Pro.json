@@ -1,0 +1,230 @@
+{
+ "host": "victor-Legion-Pro",
+ "machine": "x86_64",
+ "opencv": "4.11.0",
+ "frames": 15,
+ "reps": 20,
+ "marker": 7,
+ "variants": {
+  "aruco_1x": {
+   "by_alt": {
+    "15.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.307,
+     "ms_p50": 6.61,
+     "ms_p95": 7.95,
+     "ms_p99": 8.72,
+     "ms_max": 8.84
+    },
+    "20.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.076,
+     "ms_p50": 5.75,
+     "ms_p95": 6.79,
+     "ms_p99": 7.01,
+     "ms_max": 7.29
+    },
+    "25.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.079,
+     "ms_p50": 5.26,
+     "ms_p95": 6.54,
+     "ms_p99": 6.79,
+     "ms_max": 6.83
+    },
+    "30.0": {
+     "recall": "0/3",
+     "wrong_ids": 0,
+     "err_median_m": null,
+     "ms_p50": 5.14,
+     "ms_p95": 5.88,
+     "ms_p99": 6.44,
+     "ms_max": 6.51
+    },
+    "35.0": {
+     "recall": "2/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.083,
+     "ms_p50": 4.57,
+     "ms_p95": 5.43,
+     "ms_p99": 5.46,
+     "ms_max": 5.53
+    }
+   },
+   "all": {
+    "ms_p50": 5.41,
+    "ms_p95": 7.42,
+    "ms_p99": 7.95,
+    "fps_p50": 185.0
+   }
+  },
+  "aruco+small_1x": {
+   "by_alt": {
+    "15.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.307,
+     "ms_p50": 9.09,
+     "ms_p95": 10.12,
+     "ms_p99": 10.4,
+     "ms_max": 10.9
+    },
+    "20.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.076,
+     "ms_p50": 7.81,
+     "ms_p95": 8.77,
+     "ms_p99": 9.23,
+     "ms_max": 9.36
+    },
+    "25.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.079,
+     "ms_p50": 7.34,
+     "ms_p95": 8.33,
+     "ms_p99": 8.66,
+     "ms_max": 9.17
+    },
+    "30.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.117,
+     "ms_p50": 6.88,
+     "ms_p95": 8.03,
+     "ms_p99": 8.43,
+     "ms_max": 8.65
+    },
+    "35.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.086,
+     "ms_p50": 6.41,
+     "ms_p95": 7.46,
+     "ms_p99": 7.81,
+     "ms_max": 8.0
+    }
+   },
+   "all": {
+    "ms_p50": 7.32,
+    "ms_p95": 9.5,
+    "ms_p99": 10.12,
+    "fps_p50": 136.6
+   }
+  },
+  "aruco_2x": {
+   "by_alt": {
+    "15.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.291,
+     "ms_p50": 14.21,
+     "ms_p95": 15.73,
+     "ms_p99": 15.78,
+     "ms_max": 15.79
+    },
+    "20.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.047,
+     "ms_p50": 12.03,
+     "ms_p95": 13.17,
+     "ms_p99": 13.37,
+     "ms_max": 13.67
+    },
+    "25.0": {
+     "recall": "2/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.027,
+     "ms_p50": 11.44,
+     "ms_p95": 13.06,
+     "ms_p99": 13.58,
+     "ms_max": 13.77
+    },
+    "30.0": {
+     "recall": "1/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.154,
+     "ms_p50": 10.28,
+     "ms_p95": 12.0,
+     "ms_p99": 12.14,
+     "ms_max": 12.31
+    },
+    "35.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.02,
+     "ms_p50": 9.99,
+     "ms_p95": 11.83,
+     "ms_p99": 12.09,
+     "ms_max": 12.66
+    }
+   },
+   "all": {
+    "ms_p50": 11.47,
+    "ms_p95": 14.82,
+    "ms_p99": 15.73,
+    "fps_p50": 87.2
+   }
+  },
+  "aruco+small_2x": {
+   "by_alt": {
+    "15.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.291,
+     "ms_p50": 15.99,
+     "ms_p95": 17.54,
+     "ms_p99": 17.68,
+     "ms_max": 18.84
+    },
+    "20.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.047,
+     "ms_p50": 13.99,
+     "ms_p95": 15.41,
+     "ms_p99": 15.75,
+     "ms_max": 17.1
+    },
+    "25.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.026,
+     "ms_p50": 14.04,
+     "ms_p95": 15.48,
+     "ms_p99": 15.71,
+     "ms_max": 16.13
+    },
+    "30.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.154,
+     "ms_p50": 12.97,
+     "ms_p95": 14.32,
+     "ms_p99": 14.48,
+     "ms_max": 14.73
+    },
+    "35.0": {
+     "recall": "3/3",
+     "wrong_ids": 0,
+     "err_median_m": 0.02,
+     "ms_p50": 12.34,
+     "ms_p95": 14.07,
+     "ms_p99": 14.26,
+     "ms_max": 14.46
+    }
+   },
+   "all": {
+    "ms_p50": 13.68,
+    "ms_p95": 16.69,
+    "ms_p99": 17.54,
+    "fps_p50": 73.1
+   }
+  }
+ }
+}

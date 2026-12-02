@@ -93,6 +93,15 @@ PRESP = [v for r in PR for v in r["priority_response_s"] if v is not None]
 PREG = sum(r["priority_regions"] for r in PR)
 
 
+JET = os.path.join(RES, "jetson")
+JREP = json.load(open(os.path.join(JET, "replay_jetson_500f_20261128.json")))
+JLOAD = json.load(open(os.path.join(JET, "replay_load_20261128T110253.json")))
+PSWEEP = re.findall(r"=== (.+?)\n.*?p50 ([\d.]+) ms, p95 [\d.]+ ms, p99 ([\d.]+) ms.*?power mean (\d+) mW, max (\d+) mW \| "
+                    r"temp mean \d+ C, max (\d+) C", open(os.path.join(JET, "power_sweep_20261128.txt")).read(), re.S)
+JD = JREP["variants"]["aruco+small_1x"]["all"]
+JL = JLOAD["variants"]["aruco+small_1x"]["all"]
+
+
 def load_runs(tag):
     ps = [p for p in glob.glob(os.path.join(RES, f"org_categories_*{tag}.json"))
           if re.fullmatch(rf"org_categories_(r\d+_)?{re.escape(tag)}\.json", os.path.basename(p))]
@@ -229,7 +238,9 @@ ABSTRACT = [P(
     f"No run had a collision, a separation below R_SAFE caused by our controller (closest {ALL['minsep']:.1f} m at R_SAFE "
     f"20 m), a geofence violation or an empty battery. Single and double UAV failures, radio and GCS blackouts, packet "
     f"loss up to 70 % and battery faults cost at most two runs in eighty per category; with every disturbance in one run, "
-    f"{comb['pass_']}/80 runs pass and {comb['completion']:.1f} % of sites are reported. The same planner flies the "
+    f"{comb['pass_']}/80 runs pass and {comb['completion']:.1f} % of sites are reported. On a Jetson Orin Nano Super "
+    f"the onboard detector decodes every marker in 500 recorded Gazebo frames from 15 m to 35 m in {JD['ms_p50']:.0f} ms "
+    f"per frame. The same planner flies the "
     f"organisers' Gazebo / ArduPilot SITL world through MAVLink with real cameras: {gz('abstract_sentence')}")]
 
 CHANGES = [P("**Stage 1 → Stage 2 change log.** Each change was measured on the same seeds before it was kept "
@@ -277,8 +288,9 @@ SEC["3.1 System architecture"] = [
       "never reads UAV state directly, so everything it knows arrived in a heartbeat or report that survived the radio "
       "model. Each UAV agent runs its own onboard autonomy and keeps working without contact. The sensing payload is a "
       "nadir gimbal camera whose frames are decoded onboard (ArUco plus our small-marker decoder) and turned into a "
-      "ground position; the detector runs at 19 ms per frame on the Jetson Orin Nano Super (CPU), so the 10 Hz camera, "
-      "not compute, is the limit. The same planner runs on three back-ends (Figure 1, bottom).")]
+      f"ground position. On the Jetson Orin Nano Super the detector takes {JD['ms_p50']:.0f} ms per frame (p50), "
+      f"{JL['ms_p99']:.0f} ms (p99) under full onboard load, against the camera's 100 ms frame interval (§9.3). The "
+      "same planner runs on three back-ends (Figure 1, bottom).")]
 SEC["3.2 Software architecture"] = [
     FIG("fig2_software.png", "Figure 2: Software modules and data flow (uavx_sim/). gazebo/swarm_client.py subclasses the "
         "simulator, so the planner, onboard logic, separation and apron rules are the same code in both."),
@@ -351,8 +363,9 @@ SEC["5.1 Communication model"] = [
         ["Reliability", "reports: end-to-end ack, retried until delivered; heartbeats/commands: superseded, not retried"],
         ["Disturbances", "per-UAV radio off, all-UAV blackout, GCS radio off, extra loss (30 % / 70 %)"]],
       [2200, 7100], sz=16),
-    P("The ESP32 radio measurements (signal strength, loss and delay against distance) informed the loss curve's shape; "
-      "the absolute values follow R_COMM, which the judges set.")]
+    P("The model is parametric: its range follows R_COMM, which the judges set, and the loss curve is our assumption. "
+      "It is not yet calibrated against field data: the ESP32-S3 ESP-NOW radio nodes and the Jetson-to-ESP32 bridge "
+      "for onboard detections are built (§9.3), but no range measurements are included in this report.")]
 SEC["5.2 Multi-hop relay & routing"] = [P(
     "Every step the routing tree is rebuilt from the GCS with Dijkstra over ETX = 1/(1−p), which prefers several "
     "reliable hops to one marginal hop; any UAV with a route forwards for others (multi-hop). A UAV that detects a site "
@@ -465,7 +478,9 @@ SEC["9.1 Simulation framework & configuration"] = [
                                   f"theamanansari/meity-uav-challenge ({gz('uavsim_version')}), GPU rendering enabled"],
         ["Host for Gazebo", gz("host")],
         ["Real-time factor", f"1 drone 0.95, 4 drones 0.38, 6 drones 0.26 (measured 24–27 Nov); 8 drones: {gz('rtf_8')}"],
-        ["Onboard compute", "NVIDIA Jetson Orin Nano Super: detector 19 ms/frame (CPU), ~28 fps under full load"],
+        ["Onboard compute", f"NVIDIA Jetson Orin Nano Super, 25 W, JetPack 7.2.2: detector {JD['ms_p50']:.0f} ms p50 / "
+                            f"{JD['ms_p99']:.0f} ms p99 per frame, {JL['ms_p50']:.0f} / {JL['ms_p99']:.0f} ms under full "
+                            "onboard load (§9.3)"],
         ["UAVs", "8 ArduCopters: 7 searchers + 1 standby; cruise 12 m/s; search altitude 25 m"],
         ["Parameters", "R_SAFE 20 m, R_COMM 100 m, T_MAX_BATTERY 20 min (organisers' test/params.yaml, 30 Nov); "
                        "battery swap 120 s"],
@@ -502,6 +517,49 @@ def gazebo_table():
                                              "landed_fence_battery")] for r in rows]
     return T(hdr, body, [900, 1100, 2100, 1100, 1200, 1100, 1700], sz=15)
 
+
+def hw_blocks():
+    V = JREP["variants"]
+    names = [("aruco_1x", "ArUco only"), ("aruco+small_1x", "ArUco + small-marker decoder (used)"),
+             ("aruco_2x", "ArUco, 2× upscale"), ("aruco+small_2x", "ArUco + decoder, 2× upscale")]
+    rows = []
+    for k, lab in names:
+        v = V[k]
+        rec = " / ".join(str(int(v["by_alt"][a]["recall"].split("/")[0])) for a in ("15.0", "20.0", "25.0", "30.0", "35.0"))
+        errs = [v["by_alt"][a]["err_median_m"] for a in ("15.0", "20.0", "25.0", "30.0", "35.0")
+                if v["by_alt"][a]["err_median_m"] is not None]
+        rows.append([lab, rec, f"{min(errs):.2f}–{max(errs):.2f}", f"{v['all']['ms_p50']:.1f} / {v['all']['ms_p99']:.1f}",
+                     f"{JLOAD['variants'][k]['all']['ms_p50']:.1f} / {JLOAD['variants'][k]['all']['ms_p99']:.1f}"])
+    prow = [[m, f"{float(a):.1f} / {float(b):.1f}", f"{int(c) / 1000:.1f} / {int(d) / 1000:.1f}", e]
+            for m, a, b, c, d, e in PSWEEP]
+    return [
+        P("**Onboard compute: NVIDIA Jetson Orin Nano Super** (developer kit, 25 W mode, JetPack 7.2.2, OpenCV 4.14 built "
+          "on the board). Our perception code runs unchanged on it: the unit tests pass and the synthetic benchmark gives "
+          "the same recall and error as on the laptop. The main test replays 500 camera frames recorded in the "
+          "organisers' Gazebo world (100 per altitude, hovering over a marker at 15–35 m) through the onboard detector "
+          "(tools/jetson/replay.py, 3 repetitions):"),
+        T(["Detector", "Recall % at 15/20/25/30/35 m", "Error median (m)", "Alone p50 / p99 (ms)",
+           "Full load p50 / p99 (ms)"], rows, [2900, 2000, 1300, 1500, 1600], sz=15),
+        P(f"**Full onboard load** (tools/jetson/load_test.sh): the detector together with YOLOv8n person detection "
+          f"(TensorRT FP16 on the GPU) and the whole 8-drone swarm loop in one process, a worst case for one drone: "
+          f"{JL['ms_p50']:.1f} ms p50 / {JL['ms_p99']:.1f} ms p99 per frame (about {JL['fps_p50']:.0f} fps), RAM 2.1 GB "
+          "of 7.5 GB, CPU 83 % mean, GPU 98 %, board power 19.2 W mean / 19.6 W max, junction 67 °C max "
+          "(tegrastats_20261128T110253.log). The 10 Hz camera gives 100 ms per frame, so the detector uses about a "
+          "third of the budget at p99. YOLOv8n (640 × 640) on TensorRT: 4.2 ms GPU time (trtexec), 16.7 ms mean in the "
+          "live pipeline (FP16)."),
+        P("**Power modes** (detector + YOLO on the GPU, power_sweep_20261128.txt):", keep=True),
+        T(["Mode", "Detector p50 / p99 (ms)", "Board power mean / max (W)", "Max temp (°C)"], prow,
+          [3300, 2000, 2400, 1600], sz=15, align_from=1),
+        P("Even 15 W keeps the detector within a quarter of the frame budget. Moving colour conversion and upscaling "
+          "to CUDA was 2–7 ms slower in every variant (copies cost more than they save; OpenCV has no CUDA ArUco), so "
+          "detection stays on the CPU and the GPU is free for other models."),
+        P("**Radio hardware:** ESP32-S3 nodes running ESP-NOW field-test firmware and a Jetson-to-ESP32 bridge that sends "
+          "each confirmed detection as a 12-byte frame over the mesh (tools/jetson/esp_bridge.py) are built. Range, "
+          "loss and latency measurements against distance are not part of this report; the radio model (§5.1) is "
+          "therefore not yet calibrated to them.")]
+
+
+SEC_AFTER = {"9.2 Scenarios evaluated": ("9.3 Onboard hardware tests", hw_blocks())}
 
 SEC["10. Results & Evaluation"] = "TABLE94"
 RESULTS_AFTER = [
@@ -569,8 +627,8 @@ SEC["11.2 Limitations & failure cases"] = [
        f"~3 min) and the carry home (~{B['detect'][0]:.0f} s); delivery itself is under a second."),
     BL("**The apron is a dead end inside the new fence;** the deadlock breaker resolves a stall in ~15 s plus a detour. "
        "Below R_COMM 32 m the contact slots sit on the apron and it gets crowded (tested at 30 m: 195/200)."),
-    BL("**The radio is our model;** real links (terrain, interference) will differ. Geolocation error is ~1 m while "
-       "moving (frame/telemetry timing)."),
+    BL("**The radio is our model** and not yet calibrated against field measurements; real links (terrain, "
+       "interference) will differ. Geolocation error is ~1 m while moving (frame/telemetry timing)."),
     BL(f"**Gazebo coverage:** {gz('full_mission', 'state how many full 8-drone Gazebo missions were completed')}")]
 SEC["12. Innovation & Technical Merit"] = [
     BL("**Store-carry-forward swarm search with computed contact points** [1]–[3]: instead of a relay chain the fleet "
@@ -603,7 +661,11 @@ SEC["13.2 Simulation logs"] = [
       "battery, connectivity, recovery) and .md summaries. Table 10.1, Figure 3 and Appendix A come from "
       "r100_Y_n100, r100_Y_hn100 and r100_Y_finn (round 40); the parameter changes from Y_* and r30_Z_* (rounds 40–41); "
       "round scripts in results/rounds/. tools/report_metrics.py and tools/report_figures.py regenerate every number "
-      "and figure.")]
+      "and figure."),
+    P("**Hardware (Jetson Orin Nano Super):** results/jetson/: detector replays on the 500 recorded Gazebo frames "
+      "(replay_jetson_500f_20261128.json, laptop: replay_laptop_500f_20261128.json), full-load runs with tegrastats "
+      "(replay_load_*.json, tegrastats_*.log), power-mode sweep (power_sweep_20261128.txt), TensorRT YOLOv8n timing "
+      "(2026-11-27_*.txt); scripts in tools/jetson/.")]
 SEC["13.3 Reproducibility instructions"] = [
     BL("**Step 1, environment:** Ubuntu 22.04, Python ≥ 3.10; git clone the repository; cd uavx_sim; "
        "pip install -r requirements.txt. For Gazebo: the organisers' Docker image with GPU rendering (docs/ORGANISER_ENV.md)."),
@@ -626,11 +688,11 @@ SEC["14. Conclusion & Path to the Grand Finale"] = [
       "parameter change we could test. The same planner flies ArduPilot SITL in the organisers' Gazebo world."),
     P("**For the Grand Finale (unseen scenario, live):** (1) detect silent failures sooner by gossiping 'last seen' "
       "times so a neighbour can vouch for or against a searcher; (2) adapt strip widths online to the observed site "
-      "density and losses; (3) calibrate the radio model against the ESP32 measurements and the finale's radios; "
+      "density and losses; (3) measure range, loss and delay with the ESP32 nodes and calibrate the radio model to them; "
       "(4) interpolate telemetry to image timestamps to cut geolocation error below 0.5 m; (5) rehearse live disturbance "
       "injection from the operator panel. **Toward hardware:** the detector already runs on the Jetson Orin Nano Super, "
       "the ESP32 radio rig is built, and the client speaks plain MAVLink to ArduPilot, so the path to a prototype is "
-      "the airframe, the companion-computer link and field tests of the radio model.")]
+      "the airframe, the companion-computer link and the radio field tests.")]
 SEC["15. References"] = [P(x, sz=18, after=60) for x in [
     "[1] K. Fall, \"A delay-tolerant network architecture for challenged internets,\" in Proc. ACM SIGCOMM, 2003.",
     "[2] R. C. Shah, S. Roy, S. Jain and W. Brunette, \"Data MULEs: modeling a three-tier architecture for sparse sensor "
@@ -657,9 +719,10 @@ SEC["16. Team & Contributions"] = [
                                                                  "and detector timing, organisers' Gazebo world, report, organiser liaison"],
         [tm("m_dhruv", "Dhruv (full name)"), "Detection: ArUco marker detection, small-marker decoding, pixel-to-ground "
                                              "geolocation"],
-        [tm("m_amith", "Amith (full name)"), "Communications: ESP32 radio measurements (signal, loss, delay vs distance) "
-                                             "for the radio model; code review"],
-        [tm("m_adhvik", "Adhvik (full name)"), "Embedded: ESP32 firmware, radio test rig, radio-board to Jetson link"]],
+        [tm("m_amith", "Amith (full name)"), "Communications: radio model and its ESP32 field-test plan (signal, loss, "
+                                             "delay vs distance); code review"],
+        [tm("m_adhvik", "Adhvik (full name)"), "Embedded: ESP32-S3 ESP-NOW firmware, radio test nodes, Jetson-to-ESP32 "
+                                               "detection bridge"]],
       [2700, 6600], sz=16)]
 
 
@@ -863,6 +926,18 @@ def build():
                 new.append(els[135])
             elif content:
                 for blk in content:
+                    new += frag(blk)
+            if txt in SEC_AFTER:
+                title, blocks = SEC_AFTER[txt]
+                h = copy.deepcopy(el)
+                for bm in h.findall(".//w:bookmarkStart", NS) + h.findall(".//w:bookmarkEnd", NS):
+                    bm.getparent().remove(bm)
+                ts = h.findall(".//w:t", NS)
+                ts[0].text = title
+                for t_ in ts[1:]:
+                    t_.text = ""
+                new.append(h)
+                for blk in blocks:
                     new += frag(blk)
         # everything else (template guidance, placeholders, the original tables in their old places) is dropped
         i += 1

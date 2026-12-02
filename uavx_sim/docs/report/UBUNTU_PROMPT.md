@@ -108,6 +108,10 @@ Gazebo + ArduPilot SITL simulator** on this machine. Your job: run those tests, 
    `libreoffice --headless --convert-to pdf docs/report/UAVX_Stage2_Report_TeamACE.docx --outdir docs/report`.
    Open the PDF and check that no yellow `[[...]]` is left and the Gazebo table is readable.
 
+8b. **Radio field data (optional).** The report says the ESP32 radio model is not yet calibrated, because no range
+   measurements are in the repo. If Amith's or Adhvik's ESP32 range-test data (delivery, RSSI, latency against
+   distance) is on this laptop or they send it, tell me before adding anything. Never fill it in from memory or a plan.
+
 9. **Stop rules.** If the 8-drone scenario will not start, or the real-time factor is below 0.1 (GPU fix not
    active), stop and tell me before spending hours. If Run A ends with a crash, a UAV that never lands, or a
    battery or geofence violation, do not hide it: report it in `gazebo_results.json` and tell me.

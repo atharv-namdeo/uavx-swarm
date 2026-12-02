@@ -75,7 +75,7 @@ def fig_system(path):
         fc="#f2f2f2", ec=GREY, tc="#404040", fs=7.3)
     box(ax, 8.3, 2.9, 3.6, 2.6, "Sensing payload", [
         "nadir gimbal camera 640 × 480,", "115° HFOV, 10 Hz",
-        "ArUco + small-marker decoder", "pixel → ground, about 1 m error", "Jetson Orin Nano: 19 ms/frame"],
+        "ArUco + small-marker decoder", "pixel → ground, about 1 m error", "Jetson Orin Nano: 23 ms/frame"],
         fc="#fff2cc", ec=ORANGE, tc=ORANGE, **f)
     box(ax, 0.1, 0.1, 11.8, 2.3, "Flight and simulation back-ends (same planner code)", [
         "A. Python simulator (sim.py): kinematic UAVs in the organisers' world; deterministic; 45-min mission ≈ 1 min",

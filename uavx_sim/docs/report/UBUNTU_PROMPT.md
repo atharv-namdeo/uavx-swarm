@@ -57,7 +57,15 @@ Gazebo + ArduPilot SITL simulator** on this machine. Your job: run those tests, 
    marker is not decoded in the pass, stop and tell me:** the fallback is `UAVX_SPEED=10` for the missions, and the
    report text then needs changing.
 
-4. **Run A: disturbances, about 2 h wall (required).** 8 drones, 1200 s of search, so it covers the first
+**Choose the Gazebo runs by the time left** (ask me for the deadline; one Gazebo run at a time, ~0.2x real time;
+keep 1.5 h after the last run for steps 6-10):
+- **8 h or more left:** Run A (step 4), then Run B (step 5).
+- **5.5-8 h left:** instead of A and B, one full-length run with the disturbances (**Run AB**): the same commands as
+  Run A but without `--duration` (2500 s search), about 4 h. It gives both a full 8-drone mission and a recovery.
+  Report it as G1 ("full mission with disturbances") and say in `full_mission` that no separate fault-free run was made.
+- **Less than 5.5 h left:** Run A only, and say plainly in `full_mission` that no full-length Gazebo mission was run.
+
+4. **Run A: disturbances, about 2 h wall.** 8 drones, 1200 s of search, so it covers the first
    battery-swap wave, a failure and a blackout. Write `/ace/results/runA_script.json` containing
    `[[400, "fail", "hard random"], [700, "blackout", 60], [900, "gcs_blackout", 90]]`, then:
    `./bin/uavsim up /tmp/ace8.yaml --team ACE` and
@@ -71,8 +79,7 @@ Gazebo + ArduPilot SITL simulator** on this machine. Your job: run those tests, 
 
 5. **Run B: full mission, no injected faults, about 3.5–4 h wall (if time allows).**
    `python3 /ace/gazebo/swarm_client.py` (default 2500 s search, no scripted disturbances), then
-   `./bin/uavsim down` and `sha256sum` as above. Start it only if it will finish at least 1.5 h before the
-   submission deadline I give you; otherwise skip it and say so.
+   `./bin/uavsim down` and `sha256sum` as above (only in the 8 h+ plan above).
 
 6. **Extract the numbers** from each run's `uavx_sim/results/gazebo_runs/<UTC>/results.json` and `events.log`:
    sites reported / 10, mean time from a site appearing to its report at the GCS, share of reports within 10 s of

@@ -22,10 +22,11 @@ SITL simulator** on this machine. Collect exactly those values, write them to
 4. Commits: the repo's configured author (atharv-namdeo); no Co-Authored-By or other AI credit lines; never commit
    `.handoff.local` or any secret; stage files by name.
 5. One Gazebo instance at a time. Give me a one-line update after each step.
-6. **Survive disconnects:** I reach this laptop over SSH, and a dropped SSH session kills whatever it started. Run
-   the simulator and the mission inside `tmux` on the host (`tmux new -s ace`, detach with Ctrl-b d, re-attach with
-   `tmux attach -t ace`), and stop the laptop from sleeping while it runs: prefix the long command with
-   `systemd-inhibit --what=sleep:idle --why="uavx gazebo run"`, or ask me to change the power settings.
+6. **Survive disconnects:** I reach this laptop over SSH and the link can drop. Run this Claude session inside
+   `tmux` (re-attach with `tmux attach -t ace`), and start the mission only with `gazebo/run_report_mission.sh`
+   (step 3): it detaches itself from the terminal, blocks sleep while it runs, and does the whole run including
+   packing, checksum and scoring, so it finishes even if SSH or this session dies. Never start the mission with a
+   plain `docker exec -it`.
 7. **Port 8765 is taken on this laptop** (PhoneBoxAgent): always pass `--panel-port 8766` to `swarm_client.py`.
 
 ## The values to collect
@@ -59,20 +60,18 @@ SITL simulator** on this machine. Collect exactly those values, write them to
    stop and tell me before the mission (the fallback is cruising at 10 m/s).
 
 3. **The mission** (8 drones, no injected faults: the scenario that shows the system at its best).
-   `sed -e "s/count: 4/count: 8/" -e "s/headless: false/headless: true/" scenarios/forest_rescue.yaml > /tmp/ace8.yaml`,
-   `./bin/uavsim up /tmp/ace8.yaml --team ACE`, then:
-   - **5.5 h or more left:** `python3 /ace/gazebo/swarm_client.py --panel-port 8766` (full 2500 s search, ~3.5-4 h);
-   - **3.5 to 5.5 h left:** `python3 /ace/gazebo/swarm_client.py --panel-port 8766 --duration 1200` (about 2 h);
-   - **less than 3.5 h left:** `--duration 600` (about 1 h); below 2.5 h, do not start a run: tell me.
-   Start the simulator fresh for the mission (`./bin/uavsim down` then `up`), so the sites start on a clean clock.
-   Launch it from tmux with sleep inhibited (rules 6-7), e.g. from the host:
-   `systemd-inhibit --what=sleep:idle --why="uavx run" docker exec meity_uav_challenge bash -lc "source /opt/ros/humble/setup.bash && cd /workspace/uavsim && python3 /ace/gazebo/swarm_client.py --panel-port 8766 --duration 1200"`.
-   Tell me the expected end time before you start. Keep 1.5 h after the run for steps 4-6. When it prints `done:`,
-   run `./bin/uavsim down /tmp/ace8.yaml` (packs `uavsim_runs/ACE_<UTC>.tar.gz`) and `sha256sum` that file.
+   Make sure the container is running (step 0), then from the repo root on the HOST:
+   `bash uavx_sim/gazebo/run_report_mission.sh <seconds>` and follow it with `tail -f ~/uavx_mission_<UTC>.log`.
+   - **5.5 h or more left:** `2500` (full mission, about 3.5-4 h);
+   - **3.5 to 5.5 h left:** `1200` (about 2 h);
+   - **2.5 to 3.5 h left:** `600` (about 1 h); below 2.5 h, do not start a run: tell me.
+   The script restarts the simulator fresh (8 drones), runs the mission with the panel on port 8766, packs the
+   organisers' log (`uavsim down`), prints its SHA-256 and writes the scorer's output to
+   `results/gazebo_runs/<UTC>/score.json`. If the log shows `FAILED` or a Traceback, stop and tell me.
+   Tell me the expected end time before you start. Keep 1.5 h after the run for steps 4-6.
 
-4. **Score it.** `cd uavx_sim && python3 tools/score_gazebo_run.py results/gazebo_runs/<UTC>/results.json
-   <path to ACE_<UTC>.tar.gz> --id G1 --disturbances none`. It prints the sites (appeared / reported / time to the
-   GCS / position error), the safety numbers and a `row` for the table. Sanity check: no site may be reported
+4. **Check the score** in `results/gazebo_runs/<UTC>/score.json` (the script ran `tools/score_gazebo_run.py`): the
+   sites (appeared / reported / time to the GCS / position error), the safety numbers and a `row` for the table. Sanity check: no site may be reported
    before it appears; if one is, the time offset is wrong, so tell me instead of writing numbers.
 
 5. **Write `uavx_sim/docs/report/gazebo_results.json`** with the keys above (plain strings; `runs` is a list with

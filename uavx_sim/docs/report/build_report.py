@@ -246,7 +246,7 @@ ABSTRACT = [P(
 CHANGES = [P("**Stage 1 → Stage 2 change log.** Each change was measured on the same seeds before it was kept "
              "(every behaviour has an environment switch, so it can be turned off and re-run)."),
            T(["Aspect", "Stage 1 proposal / PoC", "Final Stage 2 system", "Why"], [
-               ["World", "Webots, 5 UAVs, 500 m area, known PoIs, assumed 600 m radio",
+               ["World", "Webots, 5 UAVs, 2 km × 2 km area, 7 known PoIs + 1 emerging high-priority PoI, assumed 600 m radio",
                 "Organisers' 1 km forest, 8 UAVs, 10 sites appearing over time, R_COMM 100 m (varied)",
                 "Organisers' Stage 2 world and params.yaml"],
                ["Topology", "GCS-planned relay chains / sweeping chain, always connected",
@@ -259,7 +259,7 @@ CHANGES = [P("**Stage 1 → Stage 2 change log.** Each change was measured on th
                 "Searchers are out of contact ~90 % of the time by design"],
                ["Perception", "YOLOv8n person count", "ArUco + plate-guided small-marker decoder, ground-ray geolocation",
                 "Organisers' sites are ArUco markers; plain ArUco failed above 25 m in Gazebo"],
-               ["Safety", "Altitude layers, emergency keep-out below",
+               ["Safety", "Altitude layers (8 m apart), 5 m minimum separation, emergency keep-out below",
                 "+ keep-out above, finish-landing rule, two safety nets, apron tower with deadlock breaker",
                 "Close calls found by 10,000+ benchmark runs"],
                ["Flight stack", "Kinematic only", "Same code flies Gazebo + ArduPilot SITL over MAVLink; fake-autopilot test",

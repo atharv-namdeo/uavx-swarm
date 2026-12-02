@@ -259,6 +259,10 @@ CHANGES = [P("**Stage 1 → Stage 2 change log.** Each change was measured on th
                 "Searchers are out of contact ~90 % of the time by design"],
                ["Perception", "YOLOv8n person count", "ArUco + plate-guided small-marker decoder, ground-ray geolocation",
                 "Organisers' sites are ArUco markers; plain ArUco failed above 25 m in Gazebo"],
+               ["Hardware", "Onboard computer planned; detector rate assumed (2 Hz), nothing measured",
+                "Jetson Orin Nano Super: detector on 500 recorded Gazebo frames 23 ms/frame, full onboard load 29.4 ms "
+                "p50 at 19.2 W (§9.3); ESP32-S3 ESP-NOW radio nodes + Jetson-to-ESP32 bridge built",
+                "Replace assumed detector rate and error with values measured on the flight computer"],
                ["Safety", "Altitude layers (8 m apart), 5 m minimum separation, emergency keep-out below",
                 "+ keep-out above, finish-landing rule, two safety nets, apron tower with deadlock breaker",
                 "Close calls found by 10,000+ benchmark runs"],

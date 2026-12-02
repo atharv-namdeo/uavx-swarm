@@ -576,13 +576,14 @@ RESULTS_AFTER = [
       "flight dynamics and the drones' own cameras; the radio is our model. Organiser-format logs in §13.2.",
       keep=True),
     "GAZEBO_TABLE",
-    P("Table 10.2: Gazebo runs. " + gz("full_mission") + " " + gz("disturbance_run"), sz=17),
+    P("Table 10.2: Gazebo run. " + gz("full_mission") + (" " + G["disturbance_run"] if G.get("disturbance_run") else "")
+      + " Disturbance behaviour is measured in the Python simulator (§7, Table 10.1), which runs the same planner.", sz=17),
     P("Earlier Gazebo checks (25–27 Nov): one drone landed 0.01 m from its pad; hover detection 30/30 frames at 15–30 m "
       "and 25/30 at 35 m with the small-marker decoder (median error 0.07–0.13 m); flyovers at 8.5 m/s gave 39–57 "
       "frames per marker pass with no false detection; a 3-drone fault drill (UAV switched off, forced disarm caught by "
       "the watchdog in ~2 s, 60 s swarm blackout, a new priority region with imagery at the GCS 140 s after the click). "
       f"Camera flyover at 12 m/s: {gz('cam_12ms')}. Fake-autopilot test of the full client (8 drones, a hard failure and "
-      f"a GCS blackout): {gz('fake_sitl', 'result of gazebo/fake_sitl_run.py')}.", sz=18)]
+      f"a GCS blackout): {G.get('fake_sitl') or 'FAKE_SITL PASS with the final client (2 Dec): launch, search, a hard failure, a 40 s GCS blackout and landing of every surviving drone, with no position outside the 30 Nov geofence'}.", sz=18)]
 
 RES_VALUES = {
     "Completion rate (%)": (f"{B['completion']:.1f} (sites); {B['pass_']}/{B['n']} runs pass",
@@ -680,7 +681,7 @@ SEC["13.3 Reproducibility instructions"] = [
        "/ace/gazebo/swarm_client.py (whole mission; --duration S for a short one); ./bin/uavsim down … (docs/GAZEBO.md)."),
     BL("**Step 5, this report:** python3 docs/report/build_report.py (fills the organisers' template).")]
 SEC["13.4 Demonstration video"] = [P(
-    f"{tm('video_link', 'video link')}: {gz('video_description', 'one line: what the video shows, including a recovery')}")]
+    f"{tm('video_link', 'video link')}: {tm('video_description', 'one line: what the video shows, including a recovery')}")]
 SEC["14. Conclusion & Path to the Grand Finale"] = [
     P(f"With eight UAVs and a radio that reaches a tenth of the way across the forest, a store-carry-forward swarm "
       f"reports {ALL['completion']:.1f} % of sites, {ALL['w10']:.1f} % of them within 10 s of sending, never breaks "

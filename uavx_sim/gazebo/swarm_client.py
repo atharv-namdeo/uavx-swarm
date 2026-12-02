@@ -65,6 +65,19 @@ LOOK_S = 3.0             # setpoint = where the kinematic model would be this fa
 SEND_EVERY = 0.4         # s wall between setpoints per drone
 LAND_R = 1.0             # m: over the pad -> LAND
 TELEMETRY_LOST_S = 10.0  # s wall without a packet from one drone while others talk -> lost
+FENCE_SAFE_M = 5.0       # m: a setpoint and the straight path to it stay this far inside the geofence
+SAFE_RING = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.7, 0.7), (0.7, -0.7), (-0.7, 0.7), (-0.7, -0.7)]
+
+
+def _safe(x, y, m=FENCE_SAFE_M):
+    """At least m inside the fence (union of FENCE_RECTS) in every direction."""
+    return A.in_fence(x, y) and all(A.in_fence(x + m * dx, y + m * dy) for dx, dy in SAFE_RING)
+
+
+def _path_safe(a, b):
+    """The straight path a -> b (what the autopilot flies) stays safe; a itself is not checked."""
+    n = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 2.0) + 1)
+    return all(_safe(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1))
 
 
 class GzUav(A.Uav):
@@ -79,8 +92,21 @@ class GzUav(A.Uav):
 
     def _fly_to(self, target, dt):
         real = list(self.pos)
-        super()._fly_to(target, LOOK_S)          # kinematic look-ahead incl. separation rules
-        self.setpoint = (tuple(self.pos), tuple(target))
+        sp = None
+        # The kinematic model may slide along the fence line and its look-ahead chord may cut the corner between
+        # the corridor and the apron (organisers' 30 Nov fence); a real autopilot then strays a metre or two
+        # outside. Shorten the look-ahead until the straight path stays FENCE_SAFE_M inside; else step inward.
+        for look in (LOOK_S, 1.5, 0.6):
+            self.pos = list(real)
+            super()._fly_to(target, look)        # kinematic look-ahead incl. separation rules
+            cand = tuple(self.pos)
+            if not C.FENCE_RECTS or _path_safe(real, cand):
+                sp = cand
+                break
+        if sp is None:
+            x, y = A.clamp_to_fence(real[0], real[1], FENCE_SAFE_M)
+            sp = (x, y, cand[2])
+        self.setpoint = (sp, tuple(target))
         self.pos = real
         sp = math.hypot(self.vel[0], self.vel[1])
         self.moving = sp > 0.2 * C.CRUISE_SPEED
@@ -296,6 +322,7 @@ def main():
         sim.control = ControlPanel(port=ARGS.panel_port, host="0.0.0.0").start()
         print(f"operator panel: http://localhost:{ARGS.panel_port}", flush=True)
     t_zero = max(d.t_boot for d in drones)
+    wall_zero = time.time()
     last_print = 0.0
     while not sim.done:
         now = max(d.t_boot for d in drones) - t_zero
@@ -313,6 +340,11 @@ def main():
     res = sim.results()
     res["gazebo_reports"] = sim.reports
     res["gcs_detections"] = sim.gcs.detections
+    # timing only (for scoring after the run against the organisers' log, and the real-time factor)
+    res["t_zero_autopilot_s"] = round(t_zero, 2)           # our t = 0 in autopilot (= Gazebo) time
+    res["wall_s"] = round(time.time() - wall_zero, 1)
+    res["rtf"] = round(sim.t / max(1e-6, time.time() - wall_zero), 3)
+    res["n_drones"] = len(drones)
     with open(os.path.join(out_dir, "results.json"), "w") as f:
         json.dump(res, f, indent=1, default=str)
     print(f"done: {sim.end_reason}; {len(sim.gcs.detections)} marker(s) reported -> {out_dir}")

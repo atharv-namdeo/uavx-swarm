@@ -373,16 +373,20 @@ SEC["5.1 Communication model"] = [
       "packets arrived at every distance up to 180 m in line of sight, so R_COMM = 100 m is within what the hardware "
       "achieves in the open; trees, height and antenna orientation are still to be measured.")]
 SEC["5.2 Multi-hop relay & routing"] = [P(
-    "Every step the routing tree is rebuilt from the GCS with Dijkstra over ETX = 1/(1−p), which prefers several "
-    "reliable hops to one marginal hop; any UAV with a route forwards for others (multi-hop). A UAV that detects a site "
-    "while out of range carries the report to one of two **contact slots** computed at start-up: as far toward the "
-    "forest as 0.7 R_COMM from the GCS antenna allows (3-D), R_SAFE + 2 m from every pad in use, mirrored, and 3 m "
-    "inside the geofence (R_COMM 100 m: (−547, ±11) at 12 m; 50 m: (−584, ±11); 150 m: (−520, ±11)). UAVs within range "
-    "of each other **gossip** undelivered reports, so whichever reaches the GCS first delivers; the GCS ack frees every "
-    f"copy. Per run, {ALL['gossip'][0]:.0f} gossip exchanges happen and {ALL['carrier'][0]:.1f} sites are delivered by a UAV "
-    f"other than the finder. Reports arrive {ALL['send'][0] * 1000:.0f} ms (mean) after the UAV can send, "
-    f"{ALL['w10']:.1f} % within 10 s. Heartbeat delivery ({ALL['hb'][0]:.0f} %) and connectivity availability "
-    f"({ALL['conn'][0]:.0f} %) are low by design: most heartbeats are sent out of range, and only reports must arrive.")]
+    "**Routing.** Every step, the GCS works out the best path to each UAV it can reach, preferring several reliable "
+    "hops over one weak hop (Dijkstra over ETX = 1/(1−p)). Any UAV on such a path forwards messages for the others."),
+  P("**Carrying reports home.** A UAV that finds a site while out of range flies the report to one of two **contact "
+    "slots**: points as far toward the forest as the GCS radio still reaches well (0.7 R_COMM from its antenna), at "
+    "least R_SAFE + 2 m from every pad and 3 m inside the geofence. They are computed at start-up from params.yaml "
+    "(R_COMM 100 m: (−547, ±11) at 12 m; 50 m: (−584, ±11); 150 m: (−520, ±11))."),
+  P("**Sharing reports between UAVs (we call it gossip).** When two UAVs come within radio range of each other, each "
+    "hands the other a copy of any site report the GCS has not confirmed yet. Whichever copy reaches the GCS first is "
+    "delivered, and the GCS's acknowledgement tells every UAV to drop its copy. This way a report also gets home with "
+    f"whichever UAV returns first, not only with the one that found the site. Per run, UAVs hand reports over "
+    f"{ALL['gossip'][0]:.0f} times, and {ALL['carrier'][0]:.1f} sites reach the GCS through a UAV other than the finder."),
+  P(f"Reports arrive {ALL['send'][0] * 1000:.0f} ms (mean) after a UAV is able to send, {ALL['w10']:.1f} % within 10 s. "
+    f"Heartbeat delivery ({ALL['hb'][0]:.0f} %) and connectivity ({ALL['conn'][0]:.0f} % of the time) are low by design: "
+    "searchers spend most of the mission out of range, and only the reports have to arrive.")]
 SEC["5.3 Connectivity-aware planning"] = [P(
     "Contact slots sit in the clean part of the link (0.7 R_COMM) and the mule descends to slot height so delivery "
     "takes about a second. Silence is normal for a far searcher, so the lost-link return waits 900 s (300 s sent far "

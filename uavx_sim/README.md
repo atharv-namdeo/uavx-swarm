@@ -7,7 +7,7 @@
 | `perception/` | ArUco detection, geolocation and the small-marker decoder |
 | `tools/` | Benchmarks (`org_categories.py`, `targets.py`), robustness sweep (`fuzz_params.py`), evaluation and reports, Jetson scripts (`tools/jetson/`), mission-control page (`tools/showcase/`) |
 | `tests/` | 105 tests (`python -m pytest -q tests`) |
-| `docs/` | `GAZEBO.md` (how to run in the organisers' sim), `ORGANISER_ENV.md` (their container and the GPU fix), `ORGANISER_CATEGORIES.md`, `PERCEPTION.md`, `ARCHITECTURE.md`, `METRICS.md` and others |
+| `docs/` | `ORGANISER_RUN.md` (evaluators: three commands to run our swarm in the organisers' container), `OPERATOR_GUIDE.md` (the operator panel at port 8765 where evaluators inject disturbances: UAV power or radio off, BER slider, swarm and GCS blackouts, restore), `GAZEBO.md` (how to run in the organisers' sim), `ORGANISER_ENV.md` (their container and the GPU fix), `ORGANISER_CATEGORIES.md`, `PERCEPTION.md`, `ARCHITECTURE.md`, `METRICS.md` and others |
 | `results/` | Benchmarks (`bench_20261128_rules/` is the final-rules run), Gazebo runs (`gazebo_runs/`), Jetson results (`jetson/`), recorded Gazebo frames (`gazebo_frames_100/`) |
 
 Settings that matter for judging (all in `config.py`, organiser profile; full list in the top-level README):

@@ -1,9 +1,9 @@
 # UAV-X Stage 2 — organiser run guide
 
 Team ACE · ACE Robotics, VIT Vellore  
-PUSHPAK / UAV-X Stage 2 · final-submission branch
+PUSHPAK / UAV-X Stage 2 · final code: github.com/atharv-namdeo/uavx-swarm, branch main
 
-The Stage 2 entry is in `uav_x_work/uavx_sim`; the organisers' simulator is a separate checkout. This follows the organisers' sample-repository handoff style: folder placement, prerequisites, setup and launch commands.
+The Stage 2 entry is in `uavx-swarm/uavx_sim` (the `source/` folder of the submission zip is the same code); the organisers' simulator is a separate checkout. This follows the organisers' sample-repository handoff style: folder placement, prerequisites, setup and launch commands.
 
 ## 1. Put both repositories side by side
 
@@ -12,7 +12,7 @@ On a Linux host with Docker installed (NVIDIA Container Toolkit recommended for 
 ```bash
 mkdir -p ~/uavx-submission && cd ~/uavx-submission
 git clone https://github.com/TheAmanAnsari/meity_grand_challenge.git organiser_sim
-git clone --branch final-submission https://github.com/VICTOR-VIT-projects/uav_x_work.git
+git clone https://github.com/atharv-namdeo/uavx-swarm.git
 ```
 
 Expected layout:
@@ -20,7 +20,7 @@ Expected layout:
 ```text
 ~/uavx-submission/
 ├── organiser_sim/
-└── uav_x_work/
+└── uavx-swarm/
     └── uavx_sim/
 ```
 
@@ -33,7 +33,7 @@ docker run -d --name meity_uav_challenge --network host --gpus all \
   -e DISPLAY="$DISPLAY" -e QT_X11_NO_MITSHM=1 \
   -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
   -v "$PWD:/workspace" \
-  -v "$HOME/uavx-submission/uav_x_work/uavx_sim:/ace" \
+  -v "$HOME/uavx-submission/uavx-swarm/uavx_sim:/ace" \
   -w /workspace theamanansari/meity-uav-challenge:latest sleep infinity
 ```
 
@@ -89,7 +89,7 @@ Keep the generated organiser run archive and printed SHA-256 checksum. Do not st
 From a host shell:
 
 ```bash
-cd ~/uavx-submission/uav_x_work/uavx_sim
+cd ~/uavx-submission/uavx-swarm/uavx_sim
 python3 tools/showcase/server.py --jetson none --port 8090
 ```
 
@@ -97,8 +97,19 @@ Open <http://localhost:8090>. Replace `--jetson none` with the actual SSH target
 
 ## Safety status — read before judging
 
-The previous full eight-UAV run found all nine sites in that scenario, but did not satisfy safety rules: 15 approaches were below the 20 m separation threshold, the closest was 1.67 m, and minimum airborne battery was 2.2%. It must not be presented as a compliant scored run.
+Two 8-UAV runs of the final code in the organisers' Gazebo (2 Dec, 300 s search each, no injected faults; logs in
+`results/gazebo_runs/20261202T104347Z/` and `20261202T131519Z/`, report Table 10.2):
 
-After a new full mission, run the [Gazebo safety audit](../tools/audit_gazebo_safety.py) against its `results.json`. It checks current `R_SAFE`, the team's 10% landing reserve, collision/geofence/depletion checks, site completion and surviving-fleet landing. A passing audit must be accompanied by the clean SITL artifacts and organiser archive.
+- **G1** (commit ed17be8): three approaches below R_SAFE (closest 9.05 m) while one UAV flew out across three
+  searchers' strips. Cause: the planner assumed a UAV stops at once, while ArduPilot needs 20-30 m to brake.
+- **G2** (commit fe5cde1, with the braking-distance limit, report section 8): closest pair 28.65 m, no approach below
+  R_SAFE, 0 collisions, 0 geofence violations, 0 battery depletions, lowest airborne battery 50.3 %. The audit below
+  passes every check except "surviving fleet landed": the client's time limit (search + 400 s) ended this short run
+  with two UAVs still flying home.
 
-For panel meanings, see [Operator control guide](OPERATOR_GUIDE.md). For technical details and validated test history, see [GAZEBO.md](GAZEBO.md) and the [submission overview](../../SUBMISSION.md).
+After a run, check it with the [Gazebo safety audit](../tools/audit_gazebo_safety.py) against its `results.json`
+(`python3 tools/audit_gazebo_safety.py results/gazebo_runs/<UTC>/results.json`). It checks the current `R_SAFE`, the
+team's 10 % landing reserve, collision, geofence and depletion, site completion and surviving-fleet landing.
+
+For panel meanings, see [Operator control guide](OPERATOR_GUIDE.md). For technical details and test history, see
+[GAZEBO.md](GAZEBO.md) and the technical report (`docs/report/`).

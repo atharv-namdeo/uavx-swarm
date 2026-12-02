@@ -261,8 +261,9 @@ CHANGES = [P("**Stage 1 → Stage 2 change log.** Each change was measured on th
                 "Organisers' sites are ArUco markers; plain ArUco failed above 25 m in Gazebo"],
                ["Hardware", "Onboard computer planned; detector rate assumed (2 Hz), nothing measured",
                 "Jetson Orin Nano Super: detector on 500 recorded Gazebo frames 23 ms/frame, full onboard load 29.4 ms "
-                "p50 at 19.2 W (§9.3); ESP32-S3 ESP-NOW radio nodes + Jetson-to-ESP32 bridge built",
-                "Replace assumed detector rate and error with values measured on the flight computer"],
+                "p50 at 19.2 W (§9.3); ESP32-S3 ESP-NOW nodes + Jetson bridge built; 52 radio field runs, 93.5–100 % "
+                "delivery to 180 m in line of sight",
+                "Replace assumed detector rate, error and radio range with values measured on the hardware"],
                ["Safety", "Altitude layers (8 m apart), 5 m minimum separation, emergency keep-out below",
                 "+ keep-out above, finish-landing rule, two safety nets, apron tower with deadlock breaker",
                 "Close calls found by 10,000+ benchmark runs"],
@@ -368,8 +369,9 @@ SEC["5.1 Communication model"] = [
         ["Disturbances", "per-UAV radio off, all-UAV blackout, GCS radio off, extra loss (30 % / 70 %)"]],
       [2200, 7100], sz=16),
     P("The model is parametric: its range follows R_COMM, which the judges set, and the loss curve is our assumption. "
-      "It is not yet calibrated against field data: the ESP32-S3 ESP-NOW radio nodes and the Jetson-to-ESP32 bridge "
-      "for onboard detections are built (§9.3), but no range measurements are included in this report.")]
+      "It is not yet fitted to field data. In first ESP-NOW field tests with our ESP32-S3 nodes (§9.3), 93.5–100 % of "
+      "packets arrived at every distance up to 180 m in line of sight, so R_COMM = 100 m is within what the hardware "
+      "achieves in the open; trees, height and antenna orientation are still to be measured.")]
 SEC["5.2 Multi-hop relay & routing"] = [P(
     "Every step the routing tree is rebuilt from the GCS with Dijkstra over ETX = 1/(1−p), which prefers several "
     "reliable hops to one marginal hop; any UAV with a route forwards for others (multi-hop). A UAV that detects a site "
@@ -558,9 +560,16 @@ def hw_blocks():
           "to CUDA was 2–7 ms slower in every variant (copies cost more than they save; OpenCV has no CUDA ArUco), so "
           "detection stays on the CPU and the GPU is free for other models."),
         P("**Radio hardware:** ESP32-S3 nodes running ESP-NOW field-test firmware and a Jetson-to-ESP32 bridge that sends "
-          "each confirmed detection as a 12-byte frame over the mesh (tools/jetson/esp_bridge.py) are built. Range, "
-          "loss and latency measurements against distance are not part of this report; the radio model (§5.1) is "
-          "therefore not yet calibrated to them.")]
+          "each confirmed detection as a 12-byte frame over the mesh (tools/jetson/esp_bridge.py)."),
+        P("**Radio field tests (24–28 Nov):** 52 completed runs over three days (results/radio_field/field_points_clean.csv; "
+          "18 starts that were never acknowledged and 2 duplicate saves are marked and excluded). Line-of-sight distance "
+          "series, 26 Nov (node to GCS node, 1 m above ground, vertical antenna, 200 packets of 32 B at 10 Hz per run, two "
+          "runs per distance): 93.5–100 % delivered at every distance from 5 to 180 m (median 99.5 %), round trip 4–18 ms "
+          "mean (p95 ≤ 51 ms); 82 % at 225 m; 85–99.5 % at 300 m; 34–88 % at 350 m and 8–90 % at 400 m; at 450–500 m no run "
+          "could be started. Throughput 512 kbit/s with 216 B frames at 5 m (24 Nov). The 28 Nov height and orientation runs "
+          "are not used here: their distances need confirming (a 650/450 scale was applied and some rows were entered as "
+          "both 40 m and 400 m); the tree and building runs never started. The radio model (§5.1) is not yet fitted to "
+          "these numbers.")]
 
 
 SEC_AFTER = {"9.2 Scenarios evaluated": ("9.3 Onboard hardware tests", hw_blocks())}
@@ -632,7 +641,7 @@ SEC["11.2 Limitations & failure cases"] = [
        f"~3 min) and the carry home (~{B['detect'][0]:.0f} s); delivery itself is under a second."),
     BL("**The apron is a dead end inside the new fence;** the deadlock breaker resolves a stall in ~15 s plus a detour. "
        "Below R_COMM 32 m the contact slots sit on the apron and it gets crowded (tested at 30 m: 195/200)."),
-    BL("**The radio is our model** and not yet calibrated against field measurements; real links (terrain, "
+    BL("**The radio is our model** and not yet fitted to our first field measurements (§9.3, line of sight only); real links (terrain, "
        "interference) will differ. Geolocation error is ~1 m while moving (frame/telemetry timing)."),
     BL(f"**Gazebo coverage:** {gz('full_mission', 'state how many full 8-drone Gazebo missions were completed')}")]
 SEC["12. Innovation & Technical Merit"] = [
@@ -693,7 +702,7 @@ SEC["14. Conclusion & Path to the Grand Finale"] = [
       "parameter change we could test. The same planner flies ArduPilot SITL in the organisers' Gazebo world."),
     P("**For the Grand Finale (unseen scenario, live):** (1) detect silent failures sooner by gossiping 'last seen' "
       "times so a neighbour can vouch for or against a searcher; (2) adapt strip widths online to the observed site "
-      "density and losses; (3) measure range, loss and delay with the ESP32 nodes and calibrate the radio model to them; "
+      "density and losses; (3) extend the ESP32 field tests (trees, height, antenna orientation) and fit the radio model to them; "
       "(4) interpolate telemetry to image timestamps to cut geolocation error below 0.5 m; (5) rehearse live disturbance "
       "injection from the operator panel. **Toward hardware:** the detector already runs on the Jetson Orin Nano Super, "
       "the ESP32 radio rig is built, and the client speaks plain MAVLink to ArduPilot, so the path to a prototype is "

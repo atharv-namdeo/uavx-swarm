@@ -2,7 +2,7 @@
  "commit": "ed17be8",
  "uavsim_version": "organisers' uavsim (TheAmanAnsari/meity_grand_challenge) commit 9619409 (30 Nov 2026, R_COMM 100); Docker image theamanansari/meity-uav-challenge:latest, digest sha256:fffd75d1b83d5d8f554bc6a6597360ce28b2c62a2a47eae97ae6db0aa8e0b22b; GPU rendering (EGL vendor fix)",
  "host": "AMD Ryzen 7 8745HX, NVIDIA GeForce RTX 5060 Laptop GPU 8 GB (driver 595.99.02), 30 GB RAM, Ubuntu 26.04.1 LTS (simulator in the organisers' Ubuntu 22.04 / ROS 2 Humble container)",
- "cam_12ms": "Flyover at 25 m, commanded 12 m/s (8.5 m/s mean over the 180 m pass, including acceleration and braking): marker in 55 of 213 frames, 0 wrong ids, median geolocation error 0.97 m. Hover at 25 m: 30/30 frames, median error 0.15 m.",
+ "cam_12ms": "flyover at 25 m, commanded 12 m/s (8.5 m/s mean over the 180 m pass, including acceleration and braking): marker in 55 of 213 frames, 0 wrong ids, median geolocation error 0.97 m. Hover at 25 m: 30/30 frames, median error 0.15 m.",
  "rtf_8": "0.35 (8 drones, 700 s of sim time in 2000 s wall, GPU rendering)",
  "runs": [
   {
@@ -15,10 +15,10 @@
    "landed_fence_battery": "4/8 · 0 · 0"
   }
  ],
- "full_mission": "One 8-drone mission (7 searchers + 1 standby, no injected faults) with a 300 s search, not a full-length mission: the client ran to its 700 s sim-time limit (search + recall). 1 of the 2 sites present before the end was reported: marker 3, detected by UAV4 from 27 m at 163.7 s and at the GCS 227.6 s after it appeared (63.8 s after detection, 2 hops), 0.27 m from its true position; the other (marker 0) appeared at 603 s, after the recall. 4 of the 7 searchers had landed by 700 s (52-69 % battery) and 3 were still flying home; 0 geofence violations, 0 collisions, 0 battery depletions (lowest airborne battery 50.1 %), but 3 brief separation dips below R_SAFE during the staggered departures (closest 9.05 m, 6.3 s in total).",
+ "full_mission": "One 8-drone mission (7 searchers + 1 standby, no injected faults) with a 300 s search, not a full-length mission: the client ran to its 700 s sim-time limit (search + recall). 1 of the 2 sites present before the end was reported: marker 3, detected by UAV4 from 27 m at 163.7 s and at the GCS 227.6 s after it appeared (63.8 s after detection, 2 hops), 0.27 m from its true position; the other (marker 0) appeared at 603 s, after the recall. 4 of the 7 searchers had landed by 700 s (52-69 % battery) and 3 were still flying home; 0 geofence violations, 0 collisions, 0 battery depletions (lowest airborne battery 50.1 %). Separation: while UAV4 crossed the strips of UAV1, UAV2 and UAV3 on its way to its own strip (118–158 s), it came within 9.05 m, 12.7 m and 12.7 m of them (three dips below R_SAFE 20 m, 6.3 s in total). The Python benchmark, with the same planner and separation rules, never comes closer than 22.0 m in 800 runs, so this points to the Gazebo bridge (how the real autopilot follows our setpoints when paths cross); fixing it is the first item for the finale.",
  "logs": [
   "uavsim_runs/ACE_20261202T104257Z.tar.gz (organisers' run log), SHA-256 e13cc47af374270116682b62d712517953a6b89c9f7efee6a5fde0e93e992e26, committed as uavx_sim/results/gazebo_runs/20261202T104347Z/ACE_20261202T104257Z.tar.gz",
   "uavx_sim/results/gazebo_runs/20261202T104347Z/ (events.log, results.json, score.json, detections/)"
  ],
- "abstract_sentence": "In the organisers' Gazebo + ArduPilot SITL simulator, an 8-UAV swarm on a 300 s search reported the one site in its search window to the GCS 227.6 s after it appeared, 0.27 m from its true position, with no collisions, geofence violations or battery depletions; three brief separation dips below R_SAFE (closest 9.05 m) during the staggered departures remain to be fixed."
+ "abstract_sentence": "an 8-UAV, 300 s search reported the one site present during the search to the GCS 227.6 s after it appeared, 0.27 m from its true position, with no collision, geofence violation or empty battery; one searcher crossing three others' strips on its way out came within 9.05 m of them (three dips below R_SAFE, 6.3 s in total), which the Python benchmark never shows and which we will fix before the finale."
 }

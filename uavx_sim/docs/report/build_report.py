@@ -499,7 +499,7 @@ SC_ROWS = [["S0", "baseline: no disturbance", "10", "8", "none"],
            ["S9", "combined", "10", "8", "S1, S3, S5, S6, S7, S8 and a radio outage in one run (7 events)"],
            ["S10", "emergency tasks", "10 + 2 regions", "8", "high-priority regions at 500 s and 1200 s (UAVX_PRIORITY=1)"],
            ["P1–P8", "parameter changes", "10", "8", "R_COMM 30/35/40/50/150 m, R_SAFE 30 m, battery 15/30 min (S0–S9 each)"],
-           ["G1–Gn", "Gazebo / ArduPilot SITL", "10", "8", "see §10, Table 10.2"]]
+           ["G1", "Gazebo / ArduPilot SITL", "1 run", "8", "300 s search, no injected faults; §10, Table 10.2"]]
 SEC["9.2 Scenarios evaluated"] = [
     P("S0–S9 are the organisers' Stage 2 disturbance categories as we implemented them (tools/org_categories.py); every "
       "Python-simulator scenario runs on new random site layouts per seed."),
@@ -872,7 +872,7 @@ def build():
     # checklist
     ck = els[135]
     status = {"Final source code": ("☑", f"Exact version that produced the results: commit {gz('commit')}"),
-              "Technical report (this document)": ("☐", "PDF of this document"),
+              "Technical report (this document)": ("☑", "PDF of this document"),
               "Simulation logs": ("☐" if not G.get("logs") else "☑", "Organizers' standardised format (Gazebo) + "
                                                                       "results/ (Python simulator), §13.2"),
               "Reproducibility instructions": ("☑", "§13.3; regenerate every reported number"),

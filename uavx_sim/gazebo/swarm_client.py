@@ -80,6 +80,25 @@ def _path_safe(a, b):
     return all(_safe(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1))
 
 
+def _detour(real, aim):
+    """No look-ahead path stays FENCE_SAFE_M inside the fence, e.g. leaving a pad 6 m from the apron's side edge
+    for a strip that lies at an angle (2 Dec Gazebo run: UAV1 hovered over its pad for 400 s, because clamping its
+    own position, already inside, gave back the same point). Take the short safe step that gets closest to the
+    look-ahead point `aim` (from a pad: east along the apron first). None gets closer (e.g. holding on purpose):
+    None, and the caller steps inward as before."""
+    d0 = math.hypot(aim[0] - real[0], aim[1] - real[1])
+    best = None
+    for r in (6.0, 3.0, 1.5):
+        for k in range(24):
+            a = 2.0 * math.pi * k / 24
+            p = (real[0] + r * math.cos(a), real[1] + r * math.sin(a))
+            if _path_safe(real, p):
+                d = math.hypot(aim[0] - p[0], aim[1] - p[1])
+                if best is None or d < best[0]:
+                    best = (d, p)
+    return best[1] if best is not None and best[0] < d0 - 0.5 else None
+
+
 class GzUav(A.Uav):
     """The onboard logic of agent.Uav; motion is delegated to ArduPilot."""
 
@@ -92,19 +111,22 @@ class GzUav(A.Uav):
 
     def _fly_to(self, target, dt):
         real = list(self.pos)
-        sp = None
+        sp = aim = None
         # The kinematic model may slide along the fence line and its look-ahead chord may cut the corner between
         # the corridor and the apron (organisers' 30 Nov fence); a real autopilot then strays a metre or two
-        # outside. Shorten the look-ahead until the straight path stays FENCE_SAFE_M inside; else step inward.
+        # outside. Shorten the look-ahead until the straight path stays FENCE_SAFE_M inside; else take a short
+        # safe step towards the look-ahead point (_detour); else step inward.
         for look in (LOOK_S, 1.5, 0.6):
             self.pos = list(real)
             super()._fly_to(target, look)        # kinematic look-ahead incl. separation rules
             cand = tuple(self.pos)
+            aim = aim or cand
             if not C.FENCE_RECTS or _path_safe(real, cand):
                 sp = cand
                 break
         if sp is None:
-            x, y = A.clamp_to_fence(real[0], real[1], FENCE_SAFE_M)
+            p = _detour(real, aim)
+            x, y = p if p is not None else A.clamp_to_fence(real[0], real[1], FENCE_SAFE_M)
             sp = (x, y, cand[2])
         self.setpoint = (sp, tuple(target))
         self.pos = real

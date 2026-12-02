@@ -4,8 +4,8 @@ A fake pymavlink (gazebo/fake_sitl/pymavlink) flies eight kinematic ArduCopters 
 organisers' pads, at FAKE_RATE x real time. swarm_client.py runs unchanged against them:
 arming, take-off, guided setpoints from the same planner and separation rules, scripted
 faults (--faults), landing on the pads. No camera, so no markers: this checks the flight
-and fault plumbing, not detection. Pass = the client ends "done", every UAV is on the
-ground, no traceback.
+and fault plumbing, not detection. Pass = the client ends "done", every searcher launched,
+no traceback.
 
     python3 gazebo/fake_sitl_run.py --duration 400 --rate 8
 """
@@ -60,6 +60,12 @@ print("\n".join(last[-2:]))
 print(f"wall {time.time() - t0:.0f} s; exit {p.returncode}; done line: {bool(done)}; traceback: {tb}; log {tmp}/client.log")
 if tb:
     print(out[out.index("Traceback"):][:3000])
-ok = p.returncode == 0 and bool(done) and not tb
+# every searcher must get off the apron (2 Dec: a fence-safe setpoint bug kept UAV1 hovering over its pad, so the
+# apron was never free and nobody else launched; the old check still passed)
+import re
+launched = {m.group(1) for m in re.finditer(r"UAV(\d+): launching for SEARCH", out)}
+need = min(a.n - 1, 7, max(2, int(a.duration // 45)))   # launches are ~30-40 s apart (one apron)
+print(f"UAVs launched to search: {len(launched)} (need {need})")
+ok = p.returncode == 0 and bool(done) and not tb and len(launched) >= need
 print("FAKE_SITL", "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

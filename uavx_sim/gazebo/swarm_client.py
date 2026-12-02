@@ -66,6 +66,9 @@ SEND_EVERY = 0.4         # s wall between setpoints per drone
 LAND_R = 1.0             # m: over the pad -> LAND
 TELEMETRY_LOST_S = 10.0  # s wall without a packet from one drone while others talk -> lost
 FENCE_SAFE_M = 5.0       # m: a setpoint and the straight path to it stay this far inside the geofence
+AP_ACCEL = 2.5           # m/s^2: WPNAV_ACCEL set on every drone (ArduPilot's acceleration/braking limit)
+SEP_BRAKE = 1.5          # m/s^2: braking budget assumed when closing on another drone (margin under AP_ACCEL)
+SEP_FLOOR_M = 1.0        # m: a drone may close in only as fast as it can still stop R_SAFE + this away
 SAFE_RING = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.7, 0.7), (0.7, -0.7), (-0.7, 0.7), (-0.7, -0.7)]
 
 
@@ -78,6 +81,38 @@ def _path_safe(a, b):
     """The straight path a -> b (what the autopilot flies) stays safe; a itself is not checked."""
     n = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 2.0) + 1)
     return all(_safe(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1))
+
+
+def _brake_limit(real, sp, neigh):
+    """Never close in on another airborne drone faster than this drone could still stop R_SAFE + SEP_FLOOR_M from
+    it (2 Dec, organisers' Gazebo: a UAV flying out to its strip crossed three searchers at 9-13 m). The planner's
+    separation rules assume a UAV stops at once; ArduPilot needs ~4 s and 20-30 m at 10-12 m/s. Each drone may
+    use its share of the gap (half: the other one brakes too; all of it towards a failsafe descent, which cannot
+    manoeuvre) at SEP_BRAKE; ArduPilot flies at about sqrt(2 AP_ACCEL s) towards a setpoint s metres ahead, so the
+    setpoint's component towards the other drone is capped at SEP_BRAKE * share * gap / AP_ACCEL. Sideways and
+    away moves are untouched, so the planner's side-step still works; at R_SAFE + SEP_FLOOR_M nothing closes."""
+    mx, my = sp[0] - real[0], sp[1] - real[1]
+    floor = C.R_SAFE + SEP_FLOOR_M
+    scale = 1.0                                         # alternative: shorten the whole move by this factor
+    for _ in range(2):                                  # a second pass for moves trimmed against two drones
+        for (ox, oy, oz), falling in neigh:
+            dz = abs(oz - real[2])
+            if dz >= floor:
+                continue
+            dx, dy = ox - real[0], oy - real[1]
+            d = math.hypot(dx, dy)
+            if d < 1e-6 or d > 150.0:
+                continue
+            ux, uy = dx / d, dy / d
+            comp = mx * ux + my * uy
+            gap = d - math.sqrt(floor * floor - dz * dz)
+            s_max = max(0.0, (1.0 if falling else 0.5) * gap * SEP_BRAKE / AP_ACCEL)
+            if comp > s_max:
+                c0 = (sp[0] - real[0]) * ux + (sp[1] - real[1]) * uy
+                if c0 > 1e-9:
+                    scale = min(scale, s_max / c0)
+                mx, my = mx - (comp - s_max) * ux, my - (comp - s_max) * uy
+    return (real[0] + mx, real[1] + my, sp[2]), scale
 
 
 def _detour(real, aim):
@@ -128,6 +163,12 @@ class GzUav(A.Uav):
             p = _detour(real, aim)
             x, y = p if p is not None else A.clamp_to_fence(real[0], real[1], FENCE_SAFE_M)
             sp = (x, y, cand[2])
+        if C.R_SAFE and getattr(self, "neigh", None):
+            lim, k = _brake_limit(real, sp, self.neigh)
+            if k < 1.0 and C.FENCE_RECTS and not _path_safe(real, lim):
+                # the trimmed move would leave the fence-safe path: shorten along the checked path instead
+                lim = (real[0] + (sp[0] - real[0]) * k, real[1] + (sp[1] - real[1]) * k, sp[2])
+            sp = lim
         self.setpoint = (sp, tuple(target))
         self.pos = real
         sp = math.hypot(self.vel[0], self.vel[1])
@@ -157,6 +198,14 @@ class GazeboSwarm(SwarmSim):
         print(msg, flush=True)
         with open(os.path.join(self.out_dir, "events.log"), "a") as f:
             f.write(msg + "\n")
+
+    def _collision_avoidance(self):
+        """The planner's separation rules, then each airborne UAV is told where the other airborne drones are, for
+        the braking limit on its setpoints (_brake_limit)."""
+        super()._collision_avoidance()
+        air = [u for u in self.uavs if u.airborne and u.status != A.FAILED]
+        for u in self.uavs:
+            u.neigh = ([(tuple(o.pos), o.status == A.EMERGENCY) for o in air if o is not u] if u in air else [])
 
     # ------------------------------------------- a drone taken away from us
     def watchdog(self):

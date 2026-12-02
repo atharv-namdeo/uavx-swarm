@@ -49,6 +49,9 @@ def mode_string_v10(msg):
     return msg.mode_name
 
 
+_TRACE = os.environ.get("FAKE_TRACE")
+
+
 class _Vehicle:
     def __init__(self, sysid, spawn_enu):
         self.sysid = sysid
@@ -57,6 +60,8 @@ class _Vehicle:
         self.target = list(self.ned)
         self.armed, self.mode = False, "STABILIZE"
         self.speed = 10.0
+        self.accel = 2.5                        # m/s^2 (WPNAV_ACCEL): a real copter cannot stop at once
+        self.v_ned = (0.0, 0.0)
         self.q = queue.Queue()
         self.lock = threading.Lock()
         threading.Thread(target=self._physics, daemon=True).start()
@@ -73,18 +78,32 @@ class _Vehicle:
                         self.target = [self.ned[0], self.ned[1], 0.0]
                     dx, dy = self.target[0] - self.ned[0], self.target[1] - self.ned[1]
                     dh = math.hypot(dx, dy)
-                    step = min(dh, self.speed * dt)
-                    self.v_ned = (0.0, 0.0)
-                    if dh > 1e-6:
-                        self.ned[0] += dx / dh * step
-                        self.ned[1] += dy / dh * step
-                        if dt > 0:
-                            self.v_ned = (dx / dh * step / dt, dy / dh * step / dt)
+                    # ArduPilot-like position control: head for the target at up to WPNAV_SPEED, slow down so as
+                    # to stop on it (sqrt controller), and never change velocity faster than WPNAV_ACCEL. The
+                    # old model changed velocity instantly and so could not show braking distance (2 Dec:
+                    # 9 m separation in the organisers' Gazebo that every fake run missed).
+                    vdes = min(self.speed, math.sqrt(2.0 * self.accel * dh)) if dh > 0.05 else 0.0
+                    wx, wy = (dx / dh * vdes, dy / dh * vdes) if dh > 1e-6 else (0.0, 0.0)
+                    vx, vy = self.v_ned
+                    ddx, ddy = wx - vx, wy - vy
+                    dv, lim = math.hypot(ddx, ddy), self.accel * dt
+                    if dv > lim:
+                        ddx, ddy = ddx / dv * lim, ddy / dv * lim
+                    vx, vy = vx + ddx, vy + ddy
+                    self.ned[0] += vx * dt
+                    self.ned[1] += vy * dt
+                    self.v_ned = (vx, vy)
                     dz = self.target[2] - self.ned[2]
                     self.ned[2] += max(-2.5 * dt, min(2.5 * dt, dz))
                     if self.mode == "LAND" and self.ned[2] > -0.05:
                         self.ned[2] = 0.0
                         self.armed = False
+                        self.v_ned = (0.0, 0.0)
+                if _TRACE and now >= getattr(self, "next_tr", 0.0):
+                    self.next_tr = now + 0.5           # FAKE_TRACE=file: position, velocity, setpoint every 0.5 s
+                    with open(_TRACE, "a") as f:
+                        f.write(f"{now:.2f} {self.sysid} {self.ned[1]:.2f} {self.ned[0]:.2f} {-self.ned[2]:.2f} "
+                                f"{self.v_ned[1]:.2f} {self.v_ned[0]:.2f} {self.target[1]:.2f} {self.target[0]:.2f}\n")
                 if now >= next_tel:
                     next_tel = now + 0.1
                     vx, vy = getattr(self, "v_ned", (0.0, 0.0)) if self.armed else (0.0, 0.0)
@@ -138,6 +157,9 @@ class _Mav:
         if name in (b"WPNAV_SPEED", "WPNAV_SPEED"):
             with self.v.lock:
                 self.v.speed = value / 100.0
+        if name in (b"WPNAV_ACCEL", "WPNAV_ACCEL"):
+            with self.v.lock:
+                self.v.accel = value / 100.0
 
 
 class _Conn:

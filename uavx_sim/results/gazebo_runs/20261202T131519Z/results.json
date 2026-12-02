@@ -1,0 +1,319 @@
+{
+ "end_reason": "time limit",
+ "sim_time_s": 700.0,
+ "config": {
+  "seed": 7,
+  "radio_profile": "simple",
+  "backup_policy": "spare",
+  "planner": "SearchStation",
+  "link_rate_mbps": 4.0,
+  "mac_retries": 3
+ },
+ "mission": {
+  "pois_total": 2,
+  "pois_delivered": 2,
+  "completion_pct": 100.0,
+  "completion_definition": "a site is complete when all its imagery chunks (46 x 32768 B) are at the GCS",
+  "all_delivered_at_s": 300.3,
+  "fleet_landed_at_s_observer": null,
+  "fleet_landed_confirmed_by_gcs_s": 300.3,
+  "unaccounted_by_gcs": [
+   6,
+   7
+  ],
+  "sites": {
+   "M3": {
+    "priority": 1,
+    "added_s": 175.6,
+    "surveyed_s": null,
+    "surveyed_by": null,
+    "imagery_delivered_s": 219.1,
+    "survey_to_gcs_s": null,
+    "report_to_gcs_s": 43.5,
+    "within_internal_deadline": false,
+    "persons_detected": null,
+    "persons_ground_truth": null
+   },
+   "M7": {
+    "priority": 1,
+    "added_s": 248.7,
+    "surveyed_s": null,
+    "surveyed_by": null,
+    "imagery_delivered_s": 319.5,
+    "survey_to_gcs_s": null,
+    "report_to_gcs_s": 70.8,
+    "within_internal_deadline": false,
+    "persons_detected": null,
+    "persons_ground_truth": null
+   }
+  },
+  "survey_to_gcs_latency_s": {
+   "mean": null,
+   "max": null
+  },
+  "sites_within_internal_deadline": 0,
+  "internal_deadline_s": 30.0,
+  "high_priority_response_s": []
+ },
+ "perception": {
+  "count_rule": "per site: number of static ground tracks (person boxes projected to the ground, within 8 m of the site, seen in >= 20% of the settled survey frames); see docs/PERCEPTION.md",
+  "sites_scored": 0,
+  "sites_exact": 0,
+  "persons_undercount": 0,
+  "persons_overcount": 0,
+  "note": "count error only: no per-person matching, so misses and false detections at one site can cancel; empty = no detector (headless)"
+ },
+ "communication": {
+  "connectivity_pct": 36.0,
+  "disconnected_uav_s": 2461.4,
+  "network_state_pct": {
+   "connected_redundant": 5.6,
+   "connected_single_point": 3.4,
+   "partitioned": 91.0
+  },
+  "network_state_definition": "share of time with >= 1 airborne mission UAV: partitioned (some UAV has no route) / connected with a critical relay / connected and redundant",
+  "worst_critical_relay_dependants": 3,
+  "outage_episodes": {
+   "per_uav_episodes": 22,
+   "mission_partition_episodes": 4,
+   "merge_policy": "per UAV, route gaps shorter than 1.0s are one episode; mission episodes = union over UAVs",
+   "by_cause": {
+    "range-boundary crossing: own motion out of range of its upstream": {
+     "episodes": 7,
+     "uav_s": 1387.3
+    },
+    "return transit": {
+     "episodes": 13,
+     "uav_s": 761.5
+    },
+    "range-boundary crossing: upstream relay moving (re-plan)": {
+     "episodes": 1,
+     "uav_s": 223.7
+    },
+    "relay repositioning after re-plan": {
+     "episodes": 1,
+     "uav_s": 87.9
+    }
+   },
+   "fault_attributed_uav_s": 0,
+   "not_fault_attributed_uav_s": 2460.2,
+   "gcs_silences": 20,
+   "gcs_silences_with_path_present": 0
+  },
+  "classes": {
+   "hb": {
+    "generated": 11197,
+    "delivered": 6334,
+    "expired": 4853,
+    "lost": 1,
+    "hop_tx": 7751,
+    "pending_end": 9,
+    "bytes_generated": 2239400,
+    "bytes_on_air": 1550200,
+    "pdr_cohort_pct": 56.6,
+    "latency": {
+     "n": 6334,
+     "p50_s": 0.022,
+     "p95_s": 0.063,
+     "max_s": 2.097
+    }
+   },
+   "cmd": {
+    "generated": 11196,
+    "delivered": 6346,
+    "expired": 4842,
+    "hop_tx": 7765,
+    "pending_end": 8,
+    "bytes_generated": 3358800,
+    "bytes_on_air": 2329500,
+    "pdr_cohort_pct": 56.6,
+    "latency": {
+     "n": 6346,
+     "p50_s": 0.021,
+     "p95_s": 0.064,
+     "max_s": 2.068
+    }
+   },
+   "ack": {
+    "bytes_generated": 0,
+    "bytes_on_air": 0,
+    "pdr_cohort_pct": null,
+    "latency": null
+   },
+   "data": {
+    "bytes_generated": 0,
+    "bytes_on_air": 0,
+    "latency": null
+   },
+   "thumb": {
+    "generated": 1767,
+    "delivered": 550,
+    "expired": 1215,
+    "hop_tx": 876,
+    "pending_end": 2,
+    "bytes_generated": 14136000,
+    "bytes_on_air": 7008000,
+    "pdr_cohort_pct": 31.1,
+    "latency": {
+     "n": 550,
+     "p50_s": 0.038,
+     "p95_s": 0.146,
+     "max_s": 2.073
+    }
+   }
+  },
+  "command_ack_latency_s": {
+   "n": 6255,
+   "p50": 0.47,
+   "p95": 0.511,
+   "max": 21.79
+  },
+  "commands_superseded_before_delivery": 989,
+  "commands_discarded_stale": 2,
+  "commands_discarded_expired": 4,
+  "heartbeats_discarded_stale_at_gcs": 5,
+  "imagery_chunks_duplicate_at_gcs": 0,
+  "airtime_s": {
+   "0": 7.2,
+   "1": 6.5,
+   "2": 4.9,
+   "3": 2.5,
+   "4": 5.6,
+   "5": 3.6,
+   "6": 2.4,
+   "7": 2.5,
+   "8": 1.5
+  },
+  "mean_hops": 1.49,
+  "max_hops": 4
+ },
+ "relay": {
+  "energy_handovers": [],
+  "redundancy_infeasible": []
+ },
+ "faults": [],
+ "search": null,
+ "safety": {
+  "thresholds": {
+   "near_miss_m": 20.0,
+   "collision_proxy_m": 1.5,
+   "note": "geometric proxies on kinematic trajectories; closest approach checked continuously between 64 ms samples"
+  },
+  "min_separation_m": 28.65,
+  "near_miss_episodes": 0,
+  "collision_proxy_episodes": 0,
+  "controller_caused_episodes": 0,
+  "violation_time_s": 0,
+  "episodes": [],
+  "min_terrain_clearance_cruise_m": 24.5,
+  "geofence_violations": 0,
+  "min_airborne_battery_pct": 50.3,
+  "battery_depletions": 0,
+  "landings": [
+   {
+    "uav": 1,
+    "t": 386.0,
+    "battery_pct": 67.9
+   },
+   {
+    "uav": 2,
+    "t": 454.0,
+    "battery_pct": 65.0
+   },
+   {
+    "uav": 3,
+    "t": 530.8,
+    "battery_pct": 60.6
+   },
+   {
+    "uav": 4,
+    "t": 612.3,
+    "battery_pct": 55.6
+   },
+   {
+    "uav": 5,
+    "t": 697.7,
+    "battery_pct": 50.3
+   }
+  ]
+ },
+ "information_flow": {
+  "gcs_heartbeats_applied": 6329,
+  "gcs_heartbeats_stale_discarded": 5,
+  "heartbeats_that_crossed_the_channel": 6334,
+  "uav_commands_applied": 6340,
+  "commands_that_crossed_the_channel": 6346,
+  "gcs_chunks_received": 0,
+  "chunks_that_crossed_the_channel": 0,
+  "bypass": false
+ },
+ "constraints": {
+  "eventually_complete": true,
+  "imagery_complete_by": true,
+  "fleet_landed_by": false,
+  "high_priority_response": true,
+  "timely_sites": false,
+  "separation": true,
+  "no_collision": true,
+  "geofence": true,
+  "no_depletion": true,
+  "landing_reserve": true,
+  "operational_success": false
+ },
+ "gazebo_reports": [
+  {
+   "marker": 3,
+   "uav": 1,
+   "t_detect": 175.6,
+   "enu": [
+    -460.58,
+    419.1
+   ],
+   "alt": 25.0
+  },
+  {
+   "marker": 7,
+   "uav": 5,
+   "t_detect": 248.7,
+   "enu": [
+    96.1,
+    -132.96
+   ],
+   "alt": 28.2
+  },
+  {
+   "marker": 7,
+   "uav": 7,
+   "t_detect": 332.9,
+   "enu": [
+    97.02,
+    -133.76
+   ],
+   "alt": 29.8
+  }
+ ],
+ "gcs_detections": {
+  "M3": {
+   "t_detect": 175.61599999998776,
+   "t_rx": 219.098099999983,
+   "uav": 1,
+   "via": 1,
+   "x": -460.5783842339168,
+   "y": 419.0977814844627,
+   "hops": 1
+  },
+  "M7": {
+   "t_detect": 248.70399999997971,
+   "t_rx": 319.5063,
+   "uav": 5,
+   "via": 5,
+   "x": 96.0982095073034,
+   "y": -132.96212125319678,
+   "hops": 2
+  }
+ },
+ "t_zero_autopilot_s": 12.53,
+ "wall_s": 2067.7,
+ "rtf": 0.339,
+ "n_drones": 8
+}

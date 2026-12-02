@@ -1,0 +1,107 @@
+{
+ "run": "/ace/results/gazebo_runs/20261202T131519Z/results.json",
+ "end_reason": "time limit",
+ "sim_time_s": 700.0,
+ "wall_s": 2067.7,
+ "rtf": 0.339,
+ "offset_s": 12.53,
+ "sites_reported": 2,
+ "sites_due": 5,
+ "appear_to_gcs_mean_s": 161.3,
+ "position_error_mean_m": 1.02,
+ "min_separation_m": 28.65,
+ "controller_caused_episodes": 0,
+ "collisions": 0,
+ "geofence_violations": 0,
+ "battery_depletions": 0,
+ "landed": 5,
+ "failed_uavs": 0,
+ "n_drones": 8,
+ "connectivity_pct": 36.0,
+ "sites": [
+  {
+   "marker": 0,
+   "appear_s": 1477.1,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 1,
+   "appear_s": 457.5,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null
+  },
+  {
+   "marker": 2,
+   "appear_s": 1700.7,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 3,
+   "appear_s": -12.5,
+   "reported_s": 219.1,
+   "appear_to_gcs_s": 219.1,
+   "error_m": 1.83
+  },
+  {
+   "marker": 4,
+   "appear_s": -12.5,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null
+  },
+  {
+   "marker": 5,
+   "appear_s": 1787.5,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 6,
+   "appear_s": 983.3,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  },
+  {
+   "marker": 7,
+   "appear_s": 216.0,
+   "reported_s": 319.5,
+   "appear_to_gcs_s": 103.5,
+   "error_m": 0.2
+  },
+  {
+   "marker": 8,
+   "appear_s": -12.5,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null
+  },
+  {
+   "marker": 9,
+   "appear_s": 1600.4,
+   "reported_s": null,
+   "appear_to_gcs_s": null,
+   "error_m": null,
+   "note": "appears after the run ended"
+  }
+ ],
+ "row": {
+  "id": "G1",
+  "duration_s": "700",
+  "disturbances": "none",
+  "sites": "2/5",
+  "spawn_to_gcs_s": "161.3",
+  "min_sep_m": "28.65",
+  "landed_fence_battery": "5/8 \u00b7 0 \u00b7 0"
+ }
+}
